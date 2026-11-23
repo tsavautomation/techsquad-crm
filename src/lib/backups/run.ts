@@ -17,16 +17,35 @@ import { loadBackupSettings } from "./settings";
 type BackupRow = { id: number; day: string; kind: BackupKind; status: string; folder_path: string; started_at: string; lease_until: string | null; tables: BackupTable[]; bytes: number; rows_total: number };
 export type RunResult = { id: number; status: string; tables_done: number; tables_total: number; rows: number; bytes: number; skipped?: string; error?: string };
 
+/** The smallest page the reader falls back to before giving up on a table. */
+const MIN_PAGE = 25;
+
+// BK-b (Fred 2026-11-23, "Copy of 2026-11-22 failed: portal_proposals: canceling statement due to statement
+// timeout"): a table with heavy rows (portal_proposals keeps the whole Portal.io proposal, ~30 kB a row;
+// calendar_events) does not fit a 1000-row page inside the database's statement timeout. The page halves on a
+// timeout and tries again (down to MIN_PAGE), and a table with a one-column key is read by key ("after the last
+// id"), so a late page costs the same as the first.
 async function readAll(db: SupabaseClient, table: string, pk: string[]): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
-  for (let from = 0; ; from += PAGE) {
-    let q = db.from(table).select("*").range(from, from + PAGE - 1);
+  const key = pk.length === 1 ? pk[0] : null;
+  let size = PAGE;
+  let last: unknown = undefined;
+  for (;;) {
+    let q = db.from(table).select("*");
     for (const c of pk) q = q.order(c, { ascending: true });
-    const { data, error } = await q;
-    if (error) throw new Error(`${table}: ${error.message}`);
+    if (key && last !== undefined) q = q.gt(key, last as string | number);
+    const { data, error } = key ? await q.limit(size) : await q.range(out.length, out.length + size - 1);
+    if (error) {
+      if (/timeout/i.test(error.message) && size > MIN_PAGE) {
+        size = Math.max(MIN_PAGE, Math.floor(size / 2));
+        continue;
+      }
+      throw new Error(`${table}: ${error.message}`);
+    }
     const rows = (data ?? []) as Record<string, unknown>[];
     out.push(...rows);
-    if (rows.length < PAGE) return out;
+    if (rows.length < size) return out;
+    if (key) last = rows[rows.length - 1][key];
   }
 }
 
