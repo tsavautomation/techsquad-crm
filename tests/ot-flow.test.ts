@@ -1,7 +1,7 @@
 // OT-b Overtime approval flow and TO-a Time off (Fred 2026-11-17): the pure rules.
 import { describe, expect, it } from "vitest";
 import { periodFor, nextPeriod, previousPeriod, weekdayOf, type Schedule } from "@/lib/payroll/periods";
-import { decidedMessage, justifyDueAt, justifyMessage, reconcile, reviewCutoff, stateOf, weeklyMessage } from "@/lib/time-clock/overtime-rules";
+import { decidedMessage, justifyMessage, reconcile, reviewCutoff, stateOf, weeklyMessage } from "@/lib/time-clock/overtime-rules";
 import { approvalBlockers } from "@/lib/time-clock/period-approval";
 import { ABSENCE, bankBalance, hourChoices, hoursProblem, isAbsence, isWeekday, offTotals, requestDays } from "@/lib/time-clock/time-off-rules";
 
@@ -37,8 +37,8 @@ describe("an overtime day follows the day's hours", () => {
     expect(stateOf({ status: "approved" })).toBe("approved");
     expect(stateOf({ status: "refused" })).toBe("refused");
   });
-  it("gives the technician 48 hours and the approver one Thursday notice up to Wednesday", () => {
-    expect(justifyDueAt("2026-11-17T22:00:00.000Z")).toBe("2026-11-19T22:00:00.000Z");
+  it("asks the technician for the reason with no deadline (OT-c) and gives the approver one Thursday notice up to Wednesday", () => {
+    expect(justifyMessage({ day: "2026-11-17", excess: 70 }).body).toBe("11/17: +1:10 over your day. Write the reason so the approver can decide.");
     expect(reviewCutoff("2026-11-19")).toBe("2026-11-18");
     expect(justifyMessage({ day: "2026-11-17", excess: 70 })).toMatchObject({ title: "Overtime: tell us why", url: "/my-time" });
     expect(decidedMessage({ day: "2026-11-17", excess: 70, approved: false, comment: "Not authorized" }).body).toBe("11/17: +1:10 · Not authorized");

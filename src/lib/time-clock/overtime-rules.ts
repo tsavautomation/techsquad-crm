@@ -1,6 +1,7 @@
 // OT-b Overtime approval (Fred 2026-11-17): the pure rules of the flow. A Field day whose excess passes the
-// tolerance becomes an "overtime day": the technician justifies it (48 h, else refused automatically), the
-// approver decides it in a weekly review (Thursday), and a later change of the day's hours reopens the decision.
+// tolerance becomes an "overtime day": the technician justifies it, the approver decides it in a weekly review
+// (Thursday), and a later change of the day's hours reopens the decision. OT-c (Fred 2026-11-27): nothing is
+// refused by itself; a day with no justification waits for the approver, who may decide it as it is.
 // No database here; tests in tests/ot-flow.test.ts.
 import type { OvertimeState } from "@/lib/payroll/overtime";
 import { addDays } from "@/lib/schedule/dates";
@@ -33,11 +34,6 @@ export const STATUS_TEXT: Record<OvertimeStatus, string> = {
   refused: "Refused",
   void: "No overtime",
 };
-
-/** Hours the technician has to justify before the day is refused by itself. */
-export const JUSTIFY_HOURS = 48;
-export const justifyDueAt = (fromIso: string, hours = JUSTIFY_HOURS) => new Date(Date.parse(fromIso) + hours * 3_600_000).toISOString();
-export const AUTO_REFUSAL_COMMENT = "Refused automatically: no justification within 48 hours.";
 
 /** What the pay line does with a day's overtime, from its row (no row yet = still waiting). */
 export function stateOf(row: Pick<OvertimeDay, "status"> | null | undefined): OvertimeState {
@@ -76,7 +72,7 @@ const dayText = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.sli
 
 export const justifyMessage = (p: { day: string; excess: number }): PushMessage => ({
   title: "Overtime: tell us why",
-  body: `${dayText(p.day)}: +${formatHours(p.excess)} over your day. Write the reason within ${JUSTIFY_HOURS} hours, or it is refused.`,
+  body: `${dayText(p.day)}: +${formatHours(p.excess)} over your day. Write the reason so the approver can decide.`,
   url: "/my-time",
   tag: `overtime-justify-${p.day}`,
 });

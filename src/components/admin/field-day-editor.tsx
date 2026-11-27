@@ -73,7 +73,7 @@ export function FieldDayEditor({ initial, people, reasons, services }: { initial
           </div>
           <p className="mt-1 text-xs text-muted-foreground">{t("The other groups go to Pay periods directly.")}</p>
         </fieldset>
-        {/* OT-b: whose overtime needs the weekly approval, from when, and the hours the technician has to justify it. */}
+        {/* OT-b: whose overtime needs the weekly approval, and from when. */}
         <fieldset className="mt-3">
           <legend className="text-sm font-medium">{t("Overtime that needs the weekly approval")}</legend>
           <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -86,10 +86,6 @@ export function FieldDayEditor({ initial, people, reasons, services }: { initial
             <label className="inline-flex items-center gap-2 text-sm">
               {t("from")}
               <input type="date" className={`${BOX} h-11 w-44`} value={s.overtime.since} onChange={(e) => setS({ ...s, overtime: { ...s.overtime, since: e.target.value || s.overtime.since } })} />
-            </label>
-            <label className="inline-flex items-center gap-2 text-sm">
-              {t("hours to justify")}
-              <input type="number" min={1} max={240} className={`${BOX} h-11 w-24`} value={s.overtime.justify_hours} onChange={(e) => setS({ ...s, overtime: { ...s.overtime, justify_hours: Math.max(1, Math.min(240, Number(e.target.value) || 48)) } })} />
             </label>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">{t("The other groups' overtime is paid without approval. The daily limit and the tolerance of each group are on Pay periods › Regular hours.")}</p>

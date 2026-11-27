@@ -2,7 +2,7 @@ import Link from "next/link";
 import { JustifyForm } from "@/components/time-clock/justify-form";
 import { CancelRequest, TimeOffRequestForm } from "@/components/time-clock/time-off-forms";
 import { requireUser } from "@/lib/auth/session";
-import { formatDate, formatDateTime, todayET } from "@/lib/dates";
+import { formatDate, todayET } from "@/lib/dates";
 import { myEmployeeIds } from "@/lib/field-day/load";
 import { loadFieldDay } from "@/lib/field-day/return-card";
 import { recordsDb } from "@/lib/records/data";
@@ -71,13 +71,12 @@ export default async function MyTimePage() {
       {toJustify.length > 0 && (
         <section className={cn(CARD, "border-warn-fg/30 bg-warn-bg")}>
           <h2 className="mb-1 text-[15px] font-semibold tracking-tight text-warn-fg">{tr("Overtime to justify ({n})", { n: toJustify.length })}</h2>
-          <p className="mb-3 text-xs text-warn-fg">{tr("Write why each day ran over. Without it the hours are refused by themselves after {h} hours.", { h: settings.overtime.justify_hours })}</p>
+          <p className="mb-3 text-xs text-warn-fg">{tr("Write why each day ran over, so the approver can decide.")}</p>
           <ul className="grid gap-3">
             {toJustify.map((o) => (
               <li key={o.id} className="rounded-xl bg-card p-3">
                 <p className="mb-2 text-[13px]">
                   <b>{dayLabel(o.day)}</b> · {tr("{worked} worked, +{excess} over your day", { worked: formatHours(o.worked_minutes), excess: formatHours(o.excess_minutes) })}
-                  {o.justify_due_at && <span className="block text-xs text-text-2">{tr("Answer by {when}", { when: formatDateTime(o.justify_due_at) })}</span>}
                 </p>
                 <JustifyForm id={o.id} />
               </li>

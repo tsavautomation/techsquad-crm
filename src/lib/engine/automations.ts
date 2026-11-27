@@ -405,7 +405,7 @@ export async function tick(now: Date = new Date()): Promise<Record<string, unkno
   } catch (e) {
     out.reports = { error: e instanceof Error ? e.message : String(e) };
   }
-  // OT-b / TO-a: the overtime days follow the clock entries (and unanswered ones are refused after 48 h) every hour;
+  // OT-b / TO-a: the overtime days follow the clock entries every hour (nothing is refused by itself, OT-c);
   // Thursday from 8 AM the approver gets the week's single notice, Friday from 8 AM the backups hear about what is
   // still undecided; and yesterday's weekday absences without a request are written once.
   try {

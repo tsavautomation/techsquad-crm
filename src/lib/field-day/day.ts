@@ -22,6 +22,7 @@ export const FieldDaySchema = z.object({
     .object({
       approval_groups: z.array(z.enum(["Field", "Office"])).default(["Field"]),
       since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default("2026-11-17"),
+      // No longer used (OT-c: nothing is refused by itself); kept so the stored settings still parse.
       justify_hours: z.number().int().min(1).max(240).default(48),
     })
     .prefault({}),

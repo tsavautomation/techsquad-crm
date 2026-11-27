@@ -8,7 +8,7 @@ import { loginsByEmployee } from "@/lib/push/reminders";
 import { notifyPush } from "@/lib/push/send";
 import { addDays } from "@/lib/schedule/dates";
 import { adminDb, hasAdminKey } from "@/lib/supabase/admin";
-import { AUTO_REFUSAL_COMMENT, decidedMessage, justifyDueAt, justifyMessage, OPEN_STATUSES, reconcile, reviewCutoff, stateOf, weeklyMessage, type OvertimeDay } from "./overtime-rules";
+import { justifyMessage, OPEN_STATUSES, reconcile, reviewCutoff, stateOf, weeklyMessage, type OvertimeDay } from "./overtime-rules";
 import { personDays } from "./person-sheet";
 import { closeOpenStaysSafely } from "./site-stays";
 import { ABSENCE } from "./time-off-rules";
@@ -19,10 +19,10 @@ import type { SheetEntry } from "./timesheet";
 
 const COLS = "id, employee_id, day, worked_minutes, excess_minutes, status, justification, justified_at, justify_due_at, decided_by, decided_at, decision_comment, auto_refused";
 
-export type OvertimeSettings = { groups: string[]; since: string; justifyHours: number };
+export type OvertimeSettings = { groups: string[]; since: string };
 export async function overtimeSettings(db: SupabaseClient): Promise<OvertimeSettings> {
   const s = (await loadFieldDay(db)).overtime;
-  return { groups: s.approval_groups, since: s.since, justifyHours: s.justify_hours };
+  return { groups: s.approval_groups, since: s.since };
 }
 export const overtimeNeedsApproval = (group: string | null | undefined, s: OvertimeSettings) => s.groups.includes(group ?? "Field");
 
@@ -111,7 +111,6 @@ export async function syncClockDays(employeeIds: number[], from: string, to: str
   const groupHours = Map.groupBy((groupRows ?? []) as (HoursRow & { clock_group: string })[], (g) => g.clock_group);
   const ownHours = Map.groupBy((ownRows ?? []) as (HoursRow & { employee_id: number })[], (r) => r.employee_id);
   const rowOf = new Map(existing.map((r) => [`${r.employee_id}|${r.day}`, r]));
-  const stamp = new Date(now).toISOString();
   const toNotify: OvertimeDay[] = [];
 
   for (const p of flow) {
@@ -127,7 +126,7 @@ export async function syncClockDays(employeeIds: number[], from: string, to: str
         continue;
       }
       if (r.action === "create") {
-        const { data, error } = await db.from("overtime_days").insert({ employee_id: p.id, day: d.date, worked_minutes: d.minutes, excess_minutes: excess, status: "awaiting_justification", justify_due_at: justifyDueAt(stamp, settings.justifyHours) }).select(COLS).single();
+        const { data, error } = await db.from("overtime_days").insert({ employee_id: p.id, day: d.date, worked_minutes: d.minutes, excess_minutes: excess, status: "awaiting_justification" }).select(COLS).single();
         if (error || !data) continue; // a parallel call created it
         const made = data as OvertimeDay;
         await db.from("overtime_day_events").insert({ overtime_day_id: made.id, employee_id: p.id, action: "created", minutes: excess });
@@ -140,7 +139,7 @@ export async function syncClockDays(employeeIds: number[], from: string, to: str
         out.updated++;
         if (row.status === "awaiting_justification") out.awaiting.push({ ...row, worked_minutes: d.minutes, excess_minutes: excess });
       } else if (r.action === "reopen" && row) {
-        const patch = { worked_minutes: d.minutes, excess_minutes: excess, status: r.to, decided_by: null, decided_at: null, decision_comment: null, auto_refused: false, justify_due_at: r.to === "awaiting_justification" ? justifyDueAt(stamp, settings.justifyHours) : null };
+        const patch = { worked_minutes: d.minutes, excess_minutes: excess, status: r.to, decided_by: null, decided_at: null, decision_comment: null, auto_refused: false, justify_due_at: null };
         await db.from("overtime_days").update(patch).eq("id", row.id);
         await db.from("overtime_day_events").insert({ overtime_day_id: row.id, employee_id: p.id, action: "reopened", minutes: excess, note: row.status === "void" ? "The day has overtime again" : `Hours changed after the decision (${row.status}): +${row.excess_minutes} → +${excess} min` });
         out.reopened++;
@@ -180,32 +179,14 @@ export async function syncAroundEntry(entryId: number): Promise<void> {
   }
 }
 
-/** Hourly: everyone who clocks in, over the last two weeks; then refuse what was never justified in time. */
+/** Hourly: everyone who clocks in, over the last two weeks. Nothing is refused by itself (OT-c): the approver decides. */
 export async function overtimeHourly(now: number = Date.now()): Promise<Record<string, unknown>> {
   if (!hasAdminKey()) return { skipped: "no admin key" };
   const db = adminDb();
   const today = todayET(new Date(now));
   const { data: emp } = await db.from("employees").select("id").is("deleted_at", null).eq("must_clock_in", true).in("status", ["Active", "Reports"]);
   const sync = await syncClockDays(((emp ?? []) as { id: number }[]).map((e) => e.id), addDays(today, -14), today, now);
-  const refused = await refuseOverdue(now);
-  return { created: sync.created, updated: sync.updated, reopened: sync.reopened, voided: sync.voided, absencesCleared: sync.absencesCleared, autoRefused: refused };
-}
-
-/** Days still waiting for a justification past their 48 hours: refused, with the automatic comment. */
-export async function refuseOverdue(now: number = Date.now()): Promise<number> {
-  const db = adminDb();
-  const stamp = new Date(now).toISOString();
-  const { data } = await db.from("overtime_days").select(COLS).eq("status", "awaiting_justification").lt("justify_due_at", stamp);
-  const rows = (data ?? []) as OvertimeDay[];
-  if (!rows.length) return 0;
-  const logins = await loginsByEmployee(db, rows.map((r) => r.employee_id));
-  for (const r of rows) {
-    await db.from("overtime_days").update({ status: "refused", auto_refused: true, decided_at: stamp, decided_by: null, decision_comment: AUTO_REFUSAL_COMMENT }).eq("id", r.id).eq("status", "awaiting_justification");
-    await db.from("overtime_day_events").insert({ overtime_day_id: r.id, employee_id: r.employee_id, action: "auto_refused", minutes: r.excess_minutes, note: AUTO_REFUSAL_COMMENT });
-    const userId = logins.get(r.employee_id);
-    if (userId) await notifyPush("overtime_decided", decidedMessage({ day: r.day, excess: r.excess_minutes, approved: false, comment: AUTO_REFUSAL_COMMENT }), userId).catch(() => undefined);
-  }
-  return rows.length;
+  return { created: sync.created, updated: sync.updated, reopened: sync.reopened, voided: sync.voided, absencesCleared: sync.absencesCleared };
 }
 
 /**

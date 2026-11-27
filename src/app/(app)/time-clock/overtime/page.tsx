@@ -103,7 +103,6 @@ export default async function OvertimePage(props: PageProps<"/time-clock/overtim
       excess: formatHours(r.excess_minutes),
       status: r.status,
       justification: r.justification,
-      due: r.status === "awaiting_justification" && r.justify_due_at ? tr("refused by itself on {when}", { when: formatDateTime(r.justify_due_at) }) : null,
       decision: r.decided_at ? (r.auto_refused ? tr("Refused automatically on {when}", { when: formatDateTime(r.decided_at) }) : tr("{status} by {who} on {when}", { status: r.status === "approved" ? tr("Approved") : tr("Refused"), who: who || tr("Someone"), when: formatDateTime(r.decided_at) })) : null,
       comment: r.auto_refused ? null : r.decision_comment,
     };
@@ -125,7 +124,7 @@ export default async function OvertimePage(props: PageProps<"/time-clock/overtim
       </div>
 
       <h2 className="mb-2 text-[15px] font-semibold tracking-tight">{tr("To decide ({n})", { n: open.length })}</h2>
-      <p className="mb-3 text-xs text-text-2">{tr("One notice goes to the approver every Thursday morning with everything up to Wednesday. A day with no justification after {h} hours is refused by itself. Changing a decided day's hours sends it back here.", { h: settings.justifyHours })}</p>
+      <p className="mb-3 text-xs text-text-2">{tr("One notice goes to the approver every Thursday morning with everything up to Wednesday. A day with no justification stays here until the approver decides it. Changing a decided day's hours sends it back here.")}</p>
       <OvertimeQueue people={group(open)} canDecide={canDecide} />
 
       <div className="mt-6 mb-2 flex flex-wrap items-center gap-2">

@@ -25,8 +25,6 @@ export type OvertimeRowView = {
   excess: string;
   status: OvertimeStatus;
   justification: string | null;
-  /** "due 11/19 5:40 PM" while waiting for the justification. */
-  due: string | null;
   decision: string | null;
   comment: string | null;
 };
@@ -94,7 +92,7 @@ export function OvertimeQueue({ people, canDecide, decided = false }: { people: 
                 </div>
                 {r.job && <p className="text-text-2">{r.job}</p>}
                 <p>
-                  <span className="text-text-2">{t("Justification")}:</span> {r.justification ? r.justification : <span className="text-warn-fg">{r.due ? t("not written yet ({due})", { due: r.due }) : t("not written yet")}</span>}
+                  <span className="text-text-2">{t("Justification")}:</span> {r.justification ? r.justification : <span className="text-warn-fg">{t("not written yet")}</span>}
                 </p>
                 {r.decision && (
                   <p className="text-xs text-text-2">
