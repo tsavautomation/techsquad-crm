@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupFolder, columnsOf, expiredFolders, pkColumns, RESTORE_BLOCKED, toCsv } from "@/lib/backups/format";
+import { backupFolder, columnsOf, expiredFolders, MIN_PAGE, PAGE, pageFor, pkColumns, RESTORE_BLOCKED, toCsv } from "@/lib/backups/format";
 import { BackupSettingsSchema, mayRestore } from "@/lib/backups/settings";
 import { confidentialTables } from "@/lib/files/confidential";
 
@@ -59,5 +59,15 @@ describe("settings", () => {
   it("never restores the engine's own tables", () => {
     for (const t of ["backups", "backup_restores", "scheduled_runs"]) expect(RESTORE_BLOCKED.has(t)).toBe(true);
     expect(RESTORE_BLOCKED.has("projects")).toBe(false);
+  });
+});
+
+describe("BK-c page size from the weight of the rows", () => {
+  it("gives light rows the full page and heavy rows what fits in about 2 MB", () => {
+    expect(pageFor(25, 25 * 600)).toBe(PAGE); // audit_log: ~0.6 kB a row
+    expect(pageFor(25, 25 * 2_100)).toBe(952); // calendar_events
+    expect(pageFor(25, 25 * 30_000)).toBe(66); // portal_proposals: a whole proposal per row
+    expect(pageFor(25, 25 * 500_000)).toBe(MIN_PAGE);
+    expect(pageFor(0, 0)).toBe(PAGE);
   });
 });

@@ -5,7 +5,7 @@ import { etSlot } from "@/lib/engine/schedule";
 import { confidentialTables } from "@/lib/files/confidential";
 import { deleteItem, listChildren, oneDriveReady, uploadBytes } from "@/lib/files/onedrive";
 import { adminDb, hasAdminKey } from "@/lib/supabase/admin";
-import { BACKUPS_ROOT, PAGE, backupFolder, columnsOf, expiredFolders, pkColumns, toCsv, type BackupKind, type BackupTable } from "./format";
+import { BACKUPS_ROOT, MIN_PAGE, backupFolder, columnsOf, expiredFolders, pageFor, pkColumns, toCsv, type BackupKind, type BackupTable } from "./format";
 import { loadBackupSettings } from "./settings";
 
 // BK-a Backups: the nightly copy. One backups row per run; each table is read through the service role in
@@ -17,18 +17,19 @@ import { loadBackupSettings } from "./settings";
 type BackupRow = { id: number; day: string; kind: BackupKind; status: string; folder_path: string; started_at: string; lease_until: string | null; tables: BackupTable[]; bytes: number; rows_total: number };
 export type RunResult = { id: number; status: string; tables_done: number; tables_total: number; rows: number; bytes: number; skipped?: string; error?: string };
 
-/** The smallest page the reader falls back to before giving up on a table. */
-const MIN_PAGE = 25;
-
 // BK-b (Fred 2026-11-23, "Copy of 2026-11-22 failed: portal_proposals: canceling statement due to statement
 // timeout"): a table with heavy rows (portal_proposals keeps the whole Portal.io proposal, ~30 kB a row;
 // calendar_events) does not fit a 1000-row page inside the database's statement timeout. The page halves on a
 // timeout and tries again (down to MIN_PAGE), and a table with a one-column key is read by key ("after the last
 // id"), so a late page costs the same as the first.
+// BK-c (Fred 2026-11-28, Supabase "depleting its Disk IO Budget"): starting every table at 1000 rows made the
+// database build ~30 MB pages of portal_proposals in memory, time out, and try again; on the smallest database
+// size that stalled it. Every table now starts with a look at MIN_PAGE rows and sizes its pages from their weight.
 async function readAll(db: SupabaseClient, table: string, pk: string[]): Promise<Record<string, unknown>[]> {
   const out: Record<string, unknown>[] = [];
   const key = pk.length === 1 ? pk[0] : null;
-  let size = PAGE;
+  let size = MIN_PAGE;
+  let sized = false;
   let last: unknown = undefined;
   for (;;) {
     let q = db.from(table).select("*");
@@ -46,6 +47,10 @@ async function readAll(db: SupabaseClient, table: string, pk: string[]): Promise
     out.push(...rows);
     if (rows.length < size) return out;
     if (key) last = rows[rows.length - 1][key];
+    if (!sized) {
+      sized = true;
+      size = pageFor(rows.length, JSON.stringify(rows).length);
+    }
   }
 }
 

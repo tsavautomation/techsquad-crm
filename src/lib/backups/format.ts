@@ -4,6 +4,19 @@
 
 export const BACKUPS_ROOT = "TechSquad CRM/Backups";
 export const PAGE = 1000;
+/** The smallest page the reader works with: the first look at a table, and the floor when a page times out. */
+export const MIN_PAGE = 25;
+/** What one page of a table may weigh as JSON. The database builds a page whole in memory before sending it. */
+export const PAGE_BYTES = 2_000_000;
+
+/**
+ * BK-c: how many rows the next pages of a table ask for, from the weight of the rows read so far. Light rows get
+ * the full page; heavy ones (a whole Portal.io proposal is ~30 kB) get as many as fit in PAGE_BYTES.
+ */
+export function pageFor(sampleRows: number, sampleBytes: number): number {
+  if (sampleRows <= 0 || sampleBytes <= 0) return PAGE;
+  return Math.max(MIN_PAGE, Math.min(PAGE, Math.floor(PAGE_BYTES / (sampleBytes / sampleRows))));
+}
 
 export type BackupKind = "nightly" | "manual" | "before_restore";
 export type BackupStatus = "running" | "done" | "failed" | "expired";
