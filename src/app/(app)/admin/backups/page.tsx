@@ -11,7 +11,7 @@ export async function generateMetadata() {
   return { title: (await getT())("Backups") };
 }
 
-/** Admin › Backups (SPEC §9.1 BK-a): the nightly copies in OneDrive, who may see them and who may restore. */
+/** Admin › Backups (SPEC §9.1 BK-a, BK-d): the scheduled copies in OneDrive, who may see them and who may restore. */
 export default async function BackupsPage() {
   const t = await getT();
   const me = await requireUser();
@@ -24,6 +24,8 @@ export default async function BackupsPage() {
     db.from("backup_restores").select("id, backup_id, table_name, rows_written, rows_deleted, snapshot_backup_id, error, restored_at, profiles:restored_by(first_name, last_name)").order("restored_at", { ascending: false }).limit(20),
   ]);
   const canRestore = mayRestore(settings, me.email);
+  const everyNight = settings.every_days === 1;
+  const when = everyNight ? t("Every night") : t("Every {n} days", { n: settings.every_days });
   const log: RestoreLogRow[] = ((restores ?? []) as unknown as (Omit<RestoreLogRow, "who"> & { profiles: { first_name: string | null; last_name: string | null } | null })[]).map(({ profiles, ...r }) => ({
     ...r,
     who: profiles ? [profiles.first_name, profiles.last_name].filter(Boolean).join(" ") : "",
@@ -33,10 +35,11 @@ export default async function BackupsPage() {
     <div className="mx-auto max-w-3xl">
       <h1 className="text-[21px] font-semibold tracking-tight md:text-2xl">{t("Backups")}</h1>
       <p className="mb-4 text-xs text-muted-foreground">
-        {t("Every night at {hour} (Eastern) the CRM copies every table to OneDrive, in {folder}, as .json.gz (exact) and .csv (for Excel). Copies are kept {days} days. Payroll, Transactions, pay rates and Staff Performance are never copied there.", {
+        {t("{when} at {hour} (Eastern) the CRM copies every table to OneDrive, in {folder}, as .json.gz (exact) and .csv (for Excel). The {keep} newest complete copies are kept; the oldest is deleted when a new one is written. Payroll, Transactions, pay rates and Staff Performance are never copied there.", {
+          when,
           hour: `${settings.hour}:00`,
           folder: BACKUPS_ROOT.replace(/\//g, " › "),
-          days: settings.retention_days,
+          keep: settings.keep_copies,
         })}
       </p>
       {!ready && <p className="mb-3 rounded-[10px] bg-bad-bg px-3 py-2 text-sm text-bad-fg">{t("OneDrive is not connected (Admin › OneDrive), so no copy can be written.")}</p>}

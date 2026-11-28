@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchVehicles, isConnected as bouncieConnected } from "@/lib/bouncie/client";
 import { formatDateTime, toDateTimeLocalET, todayET } from "@/lib/dates";
+import { loadBackupSettings } from "@/lib/backups/settings";
 import { listChildren, oneDriveReady, ROOT } from "@/lib/files/onedrive";
 import { loadSettings as loadGoogle } from "@/lib/google/client";
 import { loadSettings as loadGmail } from "@/lib/mail/client";
@@ -48,8 +49,9 @@ const CHECKS: Check[] = [
       const b = data as { day: string; status: string; error: string | null; finished_at: string | null } | null;
       if (!b) return { ok: false, detail: "No backup yet" };
       if (b.status === "failed") return { ok: false, detail: `Copy of ${b.day} failed: ${b.error ?? "unknown error"}` };
-      // The diagnostic runs at midnight, before 3 AM: the copy of the day before is the newest one expected.
-      const ok = b.day >= addDays(todayET(), -1);
+      // The diagnostic runs at midnight, before 3 AM: the newest copy expected is one interval old (BK-d: every N days).
+      const { every_days } = await loadBackupSettings(db);
+      const ok = b.day >= addDays(todayET(), -every_days);
       return { ok, detail: `Last copy: ${b.day} (${b.status})` };
     },
   },

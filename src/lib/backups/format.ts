@@ -38,6 +38,22 @@ export function expiredFolders(names: string[], today: string, retentionDays: nu
   return names.filter((n) => /^\d{4}-\d{2}-\d{2}/.test(n) && n.slice(0, 10) < cutoff);
 }
 
+/**
+ * BK-d: the scheduled-copy folders beyond the newest `keep` complete copies: everything dated before the oldest
+ * copy kept. Nothing goes while there are fewer than `keep` complete copies. Odd names stay.
+ */
+export function surplusFolders(names: string[], doneDays: string[], keep: number): string[] {
+  const kept = [...new Set(doneDays)].sort().reverse().slice(0, keep);
+  if (kept.length < keep) return [];
+  const cutoff = kept[kept.length - 1];
+  return names.filter((n) => /^\d{4}-\d{2}-\d{2}/.test(n) && n.slice(0, 10) < cutoff);
+}
+
+/** BK-d: is a scheduled copy due today? Every `every` days from the last complete one; a failed copy does not count, so the next night tries again. */
+export function copyDue(today: string, lastDone: string | null, every: number): boolean {
+  return !lastDone || shiftDate(lastDone, every) <= today;
+}
+
 function shiftDate(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

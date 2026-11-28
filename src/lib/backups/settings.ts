@@ -5,7 +5,10 @@ import { z } from "zod";
 // (System Administrators do not bypass it: Fred 2026-10-14, "only fred can click a file to recover").
 export const BackupSettingsSchema = z.object({
   hour: z.coerce.number().int().min(0).max(23).default(3),
-  retention_days: z.coerce.number().int().min(7).max(365).default(30),
+  /** BK-d: a scheduled copy every this many days (1 = every night). */
+  every_days: z.coerce.number().int().min(1).max(30).default(1),
+  /** BK-d: how many complete scheduled copies stay in OneDrive; the oldest goes when a newer one is written. */
+  keep_copies: z.coerce.number().int().min(2).max(90).default(10),
   restore_emails: z.array(z.string().email()).default(["fred@tsav.net"]),
 });
 export type BackupSettings = z.infer<typeof BackupSettingsSchema>;

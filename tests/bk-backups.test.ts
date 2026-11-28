@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backupFolder, columnsOf, expiredFolders, MIN_PAGE, PAGE, pageFor, pkColumns, RESTORE_BLOCKED, toCsv } from "@/lib/backups/format";
+import { backupFolder, columnsOf, copyDue, expiredFolders, MIN_PAGE, PAGE, pageFor, pkColumns, RESTORE_BLOCKED, surplusFolders, toCsv } from "@/lib/backups/format";
 import { BackupSettingsSchema, mayRestore } from "@/lib/backups/settings";
 import { confidentialTables } from "@/lib/files/confidential";
 
@@ -43,7 +43,7 @@ describe("folders and retention", () => {
 
 describe("settings", () => {
   it("defaults to 3 AM, 30 days and Fred", () => {
-    expect(BackupSettingsSchema.parse({})).toEqual({ hour: 3, retention_days: 30, restore_emails: ["fred@tsav.net"] });
+    expect(BackupSettingsSchema.parse({})).toEqual({ hour: 3, every_days: 1, keep_copies: 10, restore_emails: ["fred@tsav.net"] });
     expect(BackupSettingsSchema.parse({ hour: "3", retention_days: 30, restore_emails: ["fred@tsav.net"] }).hour).toBe(3);
   });
   it("only the restore list may restore, whatever the case of the e-mail", () => {
@@ -69,5 +69,21 @@ describe("BK-c page size from the weight of the rows", () => {
     expect(pageFor(25, 25 * 30_000)).toBe(66); // portal_proposals: a whole proposal per row
     expect(pageFor(25, 25 * 500_000)).toBe(MIN_PAGE);
     expect(pageFor(0, 0)).toBe(PAGE);
+  });
+});
+
+describe("BK-d a copy every N days, the newest N kept", () => {
+  it("is due N days after the last complete copy, and at once when there is none", () => {
+    expect(copyDue("2026-11-30", "2026-11-28", 3)).toBe(false);
+    expect(copyDue("2026-12-01", "2026-11-28", 3)).toBe(true);
+    expect(copyDue("2026-12-04", "2026-11-28", 3)).toBe(true);
+    expect(copyDue("2026-11-29", "2026-11-28", 1)).toBe(true);
+    expect(copyDue("2026-11-28", null, 3)).toBe(true);
+  });
+  it("removes what is older than the oldest copy kept, and nothing while there are fewer than N", () => {
+    const names = ["2026-11-01", "2026-11-02 manual 101010", "2026-11-04", "2026-11-05", "2026-11-07", "2026-11-10", "notes"];
+    expect(surplusFolders(names, ["2026-11-10", "2026-11-07", "2026-11-04"], 3)).toEqual(["2026-11-01", "2026-11-02 manual 101010"]);
+    expect(surplusFolders(names, ["2026-11-10", "2026-11-07"], 3)).toEqual([]);
+    expect(surplusFolders(names, ["2026-11-10", "2026-11-07", "2026-11-04", "2026-11-01"], 2)).toEqual(["2026-11-01", "2026-11-02 manual 101010", "2026-11-04", "2026-11-05"]);
   });
 });
