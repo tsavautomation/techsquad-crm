@@ -52,7 +52,7 @@ export async function suggestDoneTasks(db: SupabaseClient, days = 2, limit = 30)
     const forCheck: ReportForCheck[] = reports.map((r) => ({ id: r.id, date: r.date, technician: (r.job_reports_who_can ?? []).map((w) => techName.get(w.target_id)).filter(Boolean).join(", ") || null, result: r.result, text: [r.report, r.pending_1, r.pending_2, r.pending_3, r.pending_4, r.pending_5].filter(Boolean).join("\n") }));
     out.checked++;
     try {
-      const res = await claude().messages.create({ model: REVIEW_MODEL, max_tokens: 400, system: TASK_DONE_SYSTEM, messages: [{ role: "user", content: taskDonePrompt({ id: task.id, details: task.details, checklist, createdAt: task.created_at }, forCheck) }] });
+      const res = await claude().messages.create({ model: REVIEW_MODEL, max_tokens: 1500, system: TASK_DONE_SYSTEM, messages: [{ role: "user", content: taskDonePrompt({ id: task.id, details: task.details, checklist, createdAt: task.created_at }, forCheck) }] });
       const a = parseTaskDone(res.content.find((b) => b.type === "text")?.text ?? "");
       if (!a) throw new Error("The AI answer could not be read");
       const reportId = a.report_id && reports.some((r) => r.id === a.report_id) ? a.report_id : reports[reports.length - 1].id;

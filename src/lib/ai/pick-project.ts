@@ -19,7 +19,7 @@ export async function aiPickProject(mail: { subject: string; from: string; text:
   const list = candidates.map((c) => `- id ${c.project.id} · ${c.project.title ?? "(no name)"} · ${c.project.street ?? "(no address)"} · client last name: ${c.project.ownerLastName ?? "?"} · ${c.project.category ?? "?"}`).join("\n");
   const prompt = [`Subject: ${mail.subject}`, `From: ${mail.from}`, mail.attachments.length ? `Attachments: ${mail.attachments.join(", ")}` : "", `Body:\n${mail.text.slice(0, 4000)}`, `Candidate projects:\n${list}`].filter(Boolean).join("\n\n");
   try {
-    const res = await claude().messages.create({ model: PICK_MODEL, max_tokens: 200, system: SYSTEM, messages: [{ role: "user", content: prompt }] });
+    const res = await claude().messages.create({ model: PICK_MODEL, max_tokens: 1500, system: SYSTEM, messages: [{ role: "user", content: prompt }] });
     const text = res.content.find((b) => b.type === "text")?.text ?? "";
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");

@@ -155,7 +155,7 @@ export async function reviewReport(db: SupabaseClient, id: number): Promise<"don
   try {
     const res = await claude().messages.create({
       model: REVIEW_MODEL,
-      max_tokens: 4096,
+      max_tokens: 8000,
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: userPrompt(input, await knownIssueKeys(db, row.project_id)) }],
     });

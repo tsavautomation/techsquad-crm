@@ -192,13 +192,6 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
       {t.detailAddon === "deficiency" && <DeficiencyPanel id={recordId} status={String(row.status ?? "")} canExcuse={canModify} />}
       {t.detailAddon === "credential" && <RevealLog table={t.name} id={recordId} user={user} />}
       {t.detailAddon === "project" && <ProjectBrief projectId={recordId} user={user} />}
-      {t.detailAddon === "project" && <SiteHistory projectId={recordId} user={user} />}
-      {t.detailAddon === "project" && <ReportOverview projectId={recordId} user={user} />}
-      {t.detailAddon === "project" && <ProjectEquipment projectId={recordId} user={user} />}
-      {t.detailAddon === "project" && <RequestsPanel projectId={recordId} user={user} />}
-      {t.detailAddon === "project" && <PendingItems projectId={recordId} user={user} />}
-      {t.detailAddon === "project" && <MaintenancePlan projectId={recordId} user={user} />}
-      {t.detailAddon === "project" && <FinanceCard projectId={recordId} user={user} />}
       {t.detailAddon === "visit" && canModify && <FieldDataPanel visitId={recordId} />}
       {t.detailAddon === "project" && <PunchListPanel projectId={recordId} user={user} />}
       {t.name === "job_reports" && <RealityPanel table="job_reports" id={recordId} />}
@@ -299,6 +292,18 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
       </dl>
       {/* PU-a: the materials pick list, under the fields (left column). */}
       {t.detailAddon === "project" && <MaterialsCard projectId={recordId} user={user} />}
+      {/* Fred 2026-12-01: the AI notes, equipment, requests and finance read under the fields, with the materials. */}
+      {t.detailAddon === "project" && (
+        <div className="mt-4">
+          <SiteHistory projectId={recordId} user={user} />
+          <ReportOverview projectId={recordId} user={user} />
+          <ProjectEquipment projectId={recordId} user={user} />
+          <RequestsPanel projectId={recordId} user={user} />
+          <PendingItems projectId={recordId} user={user} />
+          <MaintenancePlan projectId={recordId} user={user} />
+          <FinanceCard projectId={recordId} user={user} />
+        </div>
+      )}
       </div>
       </div>
       </div>

@@ -55,7 +55,7 @@ export async function routeEmailEvent(db: SupabaseClient, eventId: number): Prom
     const open = await openRequests(db, ev.project_id);
     const mail = { subject: ev.title, from: ev.actor ?? "", receivedAt: ev.occurred_at };
     const prompt = routePrompt({ projectTitle: (p as { title: string | null } | null)?.title ?? `Project ${ev.project_id}`, ...mail, text: ev.body ?? "", attachments: (ev.attachments ?? []).map((a) => a.name), openRequests: open });
-    const res = await claude().messages.create({ model: ROUTE_MODEL, max_tokens: 600, system: ROUTE_SYSTEM, messages: [{ role: "user", content: prompt }] });
+    const res = await claude().messages.create({ model: ROUTE_MODEL, max_tokens: 2000, system: ROUTE_SYSTEM, messages: [{ role: "user", content: prompt }] });
     const answer = parseRouteAnswer(res.content.find((b) => b.type === "text")?.text ?? "");
     if (!answer) throw new Error("The AI answer could not be read");
 
@@ -189,7 +189,7 @@ export async function rewriteBrief(db: SupabaseClient, projectId: number): Promi
   if (!items.length && !open.length) return { ok: false, message: "nothing to write about" };
   items.sort((a, b) => a.date.localeCompare(b.date));
   try {
-    const res = await claude().messages.create({ model: BRIEF_MODEL, max_tokens: 900, system: BRIEF_SYSTEM, messages: [{ role: "user", content: briefPrompt({ title: project.title ?? `Project ${projectId}`, jobStatus: project.job_status, openRequests: open, events: items.slice(-40), previous: project.brief }) }] });
+    const res = await claude().messages.create({ model: BRIEF_MODEL, max_tokens: 3000, system: BRIEF_SYSTEM, messages: [{ role: "user", content: briefPrompt({ title: project.title ?? `Project ${projectId}`, jobStatus: project.job_status, openRequests: open, events: items.slice(-40), previous: project.brief }) }] });
     const brief = scrubBrief(res.content.find((b) => b.type === "text")?.text ?? "");
     if (!brief) return { ok: false, message: "empty answer" };
     const { error } = await db.from("projects").update({ brief, brief_at: new Date().toISOString() }).eq("id", projectId);
