@@ -144,6 +144,8 @@ export async function assignProjectAction(raw: AssignInput): Promise<AssignResul
     const pid = projectId;
     after(() => rebuildSiteSummary(admin, pid).catch(() => undefined));
   }
+  // RO-a: the facts those reports gave to the Report overview follow them to the new project.
+  if (projectId && reports.length) await admin.from("project_report_facts").update({ project_id: projectId }).in("job_report_id", reports.map((r) => r.id));
   revalidatePath("/");
   revalidatePath("/schedule");
   if (visit) revalidatePath(recordHref(getTable("visits"), visit.id));

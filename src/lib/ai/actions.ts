@@ -9,6 +9,7 @@ import { getTable } from "@/registry";
 import { canDo } from "@/registry/permissions";
 import { recordHref } from "@/registry/routes";
 import { aiConfigured, ping, type Ping } from "./claude";
+import { rebuildProjectFacts } from "./facts";
 import { AiSettingsSchema, loadAiSettings } from "./review-queue";
 import { rebuildSiteSummary } from "./site-history";
 import { rewriteBrief, setEventKind } from "./route-email";
@@ -31,6 +32,35 @@ export async function rebuildSiteHistoryAction(projectId: number): Promise<{ ok:
   if (!row) return { ok: false, message: "This project no longer exists or you can't see it." };
   const r = await rebuildSiteSummary(adminDb(), projectId);
   if (!r.ok) return { ok: false, message: r.message };
+  revalidatePath(recordHref(getTable("projects"), projectId));
+  return { ok: true };
+}
+
+/** Project › Report overview: read every Job Report of the project again, in the background (RO-a; people who may edit projects). */
+export async function rebuildReportOverviewAction(projectId: number): Promise<{ ok: true } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!canDo(user.permissions, getTable("projects"), "modify", getTable)) return { ok: false, message: "You don't have permission to do that." };
+  if (!aiConfigured()) return { ok: false, message: "The AI key is not set (Admin › AI)." };
+  if (!hasAdminKey()) return { ok: false, message: "The server has no admin key." };
+  const row = await getRecord(getTable("projects"), projectId);
+  if (!row) return { ok: false, message: "This project no longer exists or you can't see it." };
+  const admin = adminDb();
+  after(() => rebuildProjectFacts(admin, projectId).catch((e) => console.error("Report overview:", e)));
+  return { ok: true };
+}
+
+/** Project › Report overview: take a wrong fact off the list (RO-a; people who may edit projects). */
+export async function removeReportFactAction(id: number): Promise<{ ok: true } | { ok: false; message: string }> {
+  const user = await requireUser();
+  if (!canDo(user.permissions, getTable("projects"), "modify", getTable)) return { ok: false, message: "You don't have permission to do that." };
+  if (!hasAdminKey()) return { ok: false, message: "The server has no admin key." };
+  const admin = adminDb();
+  const { data } = await admin.from("project_report_facts").select("project_id").eq("id", id).maybeSingle();
+  const projectId = (data as { project_id: number } | null)?.project_id;
+  if (!projectId) return { ok: false, message: "This fact is already gone." };
+  if (!(await getRecord(getTable("projects"), projectId))) return { ok: false, message: "This project no longer exists or you can't see it." };
+  const { error } = await admin.from("project_report_facts").delete().eq("id", id);
+  if (error) return { ok: false, message: error.message };
   revalidatePath(recordHref(getTable("projects"), projectId));
   return { ok: true };
 }

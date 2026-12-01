@@ -4424,6 +4424,115 @@ export type Database = {
           },
         ]
       }
+      project_report_fact_runs: {
+        Row: {
+          error: string | null
+          facts: number
+          job_report_id: number
+          model: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          error?: string | null
+          facts?: number
+          job_report_id: number
+          model?: string | null
+          status: string
+          updated_at?: string
+        }
+        Update: {
+          error?: string | null
+          facts?: number
+          job_report_id?: number
+          model?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_report_fact_runs_job_report_id_fkey"
+            columns: ["job_report_id"]
+            isOneToOne: true
+            referencedRelation: "job_reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_report_facts: {
+        Row: {
+          category: string
+          created_at: string
+          id: number
+          job_report_id: number | null
+          label: string
+          project_id: number
+          report_date: string | null
+          sensitive: boolean
+          superseded_at: string | null
+          superseded_by: number | null
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          id?: number
+          job_report_id?: number | null
+          label: string
+          project_id: number
+          report_date?: string | null
+          sensitive?: boolean
+          superseded_at?: string | null
+          superseded_by?: number | null
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: number
+          job_report_id?: number | null
+          label?: string
+          project_id?: number
+          report_date?: string | null
+          sensitive?: boolean
+          superseded_at?: string | null
+          superseded_by?: number | null
+          updated_at?: string
+          value?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_report_facts_job_report_id_fkey"
+            columns: ["job_report_id"]
+            isOneToOne: false
+            referencedRelation: "job_reports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_report_facts_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "portal_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_report_facts_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_report_facts_superseded_by_fkey"
+            columns: ["superseded_by"]
+            isOneToOne: false
+            referencedRelation: "project_report_facts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_requests: {
         Row: {
           archived_at: string | null
@@ -9417,6 +9526,13 @@ export type Database = {
           sell_price: number
           supplier: string
           total: number
+        }[]
+      }
+      report_facts_pending: {
+        Args: { p_limit?: number }
+        Returns: {
+          id: number
+          project_id: number
         }[]
       }
       restore_delete_missing: {

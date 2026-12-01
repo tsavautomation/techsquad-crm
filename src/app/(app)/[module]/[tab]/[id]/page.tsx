@@ -38,6 +38,7 @@ import { RequestsPanel } from "@/components/project/requests-panel";
 import { MaintenancePlan } from "@/components/project/maintenance-plan";
 import { FieldDataPanel } from "@/components/field-day/field-data-panel";
 import { PunchListPanel } from "@/components/project/punch-list-panel";
+import { ReportOverview } from "@/components/project/report-overview";
 import { SiteHistory } from "@/components/project/site-history";
 import { ProjectBrief } from "@/components/project/project-brief";
 import { ProjectEquipment } from "@/components/project/equipment";
@@ -192,6 +193,7 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
       {t.detailAddon === "credential" && <RevealLog table={t.name} id={recordId} user={user} />}
       {t.detailAddon === "project" && <ProjectBrief projectId={recordId} user={user} />}
       {t.detailAddon === "project" && <SiteHistory projectId={recordId} user={user} />}
+      {t.detailAddon === "project" && <ReportOverview projectId={recordId} user={user} />}
       {t.detailAddon === "project" && <ProjectEquipment projectId={recordId} user={user} />}
       {t.detailAddon === "project" && <RequestsPanel projectId={recordId} user={user} />}
       {t.detailAddon === "project" && <PendingItems projectId={recordId} user={user} />}

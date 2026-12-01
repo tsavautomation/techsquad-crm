@@ -9,6 +9,7 @@ import { overtimeHourly, weeklyOvertimeNotice } from "@/lib/time-clock/overtime-
 import { markAbsences } from "@/lib/time-clock/time-off-flow";
 import { googleHourly } from "@/lib/google/sync";
 import { backfillRecordPdfs } from "@/lib/files/record-pdf";
+import { extractPendingFacts } from "@/lib/ai/facts";
 import { reviewQueuedReports } from "@/lib/ai/review";
 import { getTable } from "@/registry";
 import { recordHref } from "@/registry/routes";
@@ -383,6 +384,12 @@ export async function tick(now: Date = new Date()): Promise<Record<string, unkno
     out.ai = await reviewQueuedReports(60_000);
   } catch (e) {
     out.ai = { error: e instanceof Error ? e.message : String(e) };
+  }
+  // RO-a: Job Reports Claude has not yet read for the project's Report overview (new ones, or leftovers).
+  try {
+    out.facts = await extractPendingFacts(45_000);
+  } catch (e) {
+    out.facts = { error: e instanceof Error ? e.message : String(e) };
   }
   // F18 Visit = Report rule: 9 PM reminders (first tick at or after 21:00 Eastern) and the midnight close of the day before.
   try {

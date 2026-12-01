@@ -12,6 +12,7 @@ import { adminDb, hasAdminKey } from "@/lib/supabase/admin";
 import { getTable } from "@/registry";
 import { recordHref } from "@/registry/routes";
 import { aiConfigured, claude, describeError } from "./claude";
+import { extractFactsForReport } from "./facts";
 import { applyReview, parseAnswer, proposedStart, REVIEW_MODEL, SYSTEM_PROMPT, userPrompt, type ReviewInput } from "./review-apply";
 import { AI_REVIEW_AUTOMATION_ID, loadAiSettings } from "./review-queue";
 import { updateSiteSummary } from "./site-history";
@@ -204,6 +205,11 @@ export async function reviewReport(db: SupabaseClient, id: number): Promise<"don
       });
     }
     await safely("reality check", () => realityCheckForReport(db, id));
+    // RO-a: the durable facts of this report go to the project's Report overview (replacing its earlier reading).
+    await safely("report overview", async () => {
+      const r = await extractFactsForReport(db, id);
+      return r ? `report overview: ${r.facts} facts kept` : null;
+    });
     await log(db, id, "done", {
       actions: [...(out.notes.length ? out.notes : ["Nothing to change."]), ...extra, ...followUps],
       changed,
