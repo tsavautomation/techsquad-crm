@@ -32,7 +32,16 @@ async function main() {
     pending.push(...page);
     if (page.length < 1000) break;
   }
-  const groups = Map.groupBy(pending.filter((p) => !only || p.project_id === only), (p) => p.project_id);
+  if (only) {
+    // One project: every report of it not yet read, errors included (the RPC waits a day before retrying those).
+    const { data: rs } = await db.from("job_reports").select("id").eq("project_id", only).is("deleted_at", null).not("report", "is", null);
+    const ids = ((rs ?? []) as { id: number }[]).map((r) => r.id);
+    const { data: runs } = ids.length ? await db.from("project_report_fact_runs").select("job_report_id, status").in("job_report_id", ids) : { data: [] };
+    const skip = new Set(((runs ?? []) as { job_report_id: number; status: string }[]).filter((r) => r.status !== "error").map((r) => r.job_report_id));
+    pending.length = 0;
+    pending.push(...ids.filter((id) => !skip.has(id)).map((id) => ({ id, project_id: only })));
+  }
+  const groups = Map.groupBy(pending, (p) => p.project_id);
   console.log(`${pending.length} reports to read on ${groups.size} projects${only ? ` (project ${only} only)` : ""}${dry ? " — dry run" : ""}`);
   if (dry) return;
 
