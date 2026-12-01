@@ -772,7 +772,8 @@ export const projects: TableDef = {
         "fieldId": 67736
       },
       "heading": "SYSTEMS AND PASSWORDS",
-      "maxLength": 1000,
+      // OV-a (Fred 2026-12-01): the OvrC notes and the AI review append to this field, so 1 000 was too small.
+      "maxLength": 10000,
       "sensitive": true,
       // F17-c (Fred 2026-10-05): technicians look these up in the field, so no mask on screen.
       shownInClear: true
