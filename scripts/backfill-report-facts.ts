@@ -32,6 +32,14 @@ async function main() {
     pending.push(...page);
     if (page.length < 1000) break;
   }
+  // Reports whose last reading failed (out of credits, a timeout) are retried now, whatever their age.
+  const seen = new Set(pending.map((p) => p.id));
+  for (let from = 0; ; from += 1000) {
+    const { data: errs } = await db.from("project_report_fact_runs").select("job_report_id, job_reports:job_report_id(project_id, deleted_at)").eq("status", "error").range(from, from + 999);
+    const page = (errs ?? []) as unknown as { job_report_id: number; job_reports: { project_id: number | null; deleted_at: string | null } | null }[];
+    for (const r of page) if (!seen.has(r.job_report_id) && r.job_reports?.project_id && !r.job_reports.deleted_at) pending.push({ id: r.job_report_id, project_id: r.job_reports.project_id });
+    if (page.length < 1000) break;
+  }
   if (only) {
     // One project: every report of it not yet read, errors included (the RPC waits a day before retrying those).
     const { data: rs } = await db.from("job_reports").select("id").eq("project_id", only).is("deleted_at", null).not("report", "is", null);
