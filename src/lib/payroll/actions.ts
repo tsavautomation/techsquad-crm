@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
-import { canSeeCosting } from "@/lib/costing/load";
+import { canSeePayPeriods } from "@/lib/costing/load";
 import { todayET } from "@/lib/dates";
 import { recordsDb } from "@/lib/records/data";
 import { loadOverrides, loadPeriod, loadSchedule } from "./load";
@@ -20,7 +20,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** Approve & lock: snapshot every line, stamp the period on its clock entries, and settle pending adjustments. */
 export async function approvePeriodAction(scheduleId: number, startsOn: string, note: string): Promise<Result> {
   const me = await requireUser();
-  if (!canSeeCosting(me)) return DENIED;
+  if (!canSeePayPeriods(me)) return DENIED;
   if (!Number.isInteger(scheduleId) || !DATE.test(startsOn)) return { ok: false, message: "Pick a period first." };
   const db = await recordsDb();
   const schedule = await loadSchedule(db, scheduleId);
@@ -71,7 +71,7 @@ export type ScheduleInput = z.input<typeof ScheduleInput>;
 /** Add or change a pay schedule (PS-a). Changing the anchor or frequency moves every open period of the group. */
 export async function savePayScheduleAction(input: ScheduleInput): Promise<Result> {
   const me = await requireUser();
-  if (!canSeeCosting(me)) return DENIED;
+  if (!canSeePayPeriods(me)) return DENIED;
   const parsed = ScheduleInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
   const s = parsed.data;
@@ -94,7 +94,7 @@ export async function savePayScheduleAction(input: ScheduleInput): Promise<Resul
 /** Move one period's pay day (a holiday), or put it back on the cycle with `payDay` null. */
 export async function setPayDayAction(scheduleId: number, startsOn: string, payDay: string | null, note: string): Promise<Result> {
   const me = await requireUser();
-  if (!canSeeCosting(me)) return DENIED;
+  if (!canSeePayPeriods(me)) return DENIED;
   if (!Number.isInteger(scheduleId) || !DATE.test(startsOn)) return { ok: false, message: "Pick a period first." };
   const db = await recordsDb();
   const schedule = await loadSchedule(db, scheduleId);

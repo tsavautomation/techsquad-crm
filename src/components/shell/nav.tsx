@@ -61,7 +61,7 @@ export type Extras = {
   insights: boolean;
   data: boolean;
   timeClock: boolean;
-  /** TC-f: Pay periods, for the Job costing permission. */
+  /** TC-f: Pay periods; PP-a: its own permission (pay_periods.page.view). */
   payPeriods: boolean;
   /** F28: the WhatsApp board. */
   whatsapp: boolean;

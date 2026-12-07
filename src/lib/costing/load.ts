@@ -10,6 +10,9 @@ import { jobCosting, type Costing, type RateRow } from "./engine";
 
 export const COSTING_PERMISSION = "job_costing.view";
 export const canSeeCosting = (user: CurrentUser) => user.isSysadmin || user.permissions.has(COSTING_PERMISSION);
+/** PP-a (Fred 2026-12-07): Pay periods has its own page permission (Fred, Karina, Jessica, Saulo, Luana); Job costing alone no longer opens it. */
+export const PAY_PERIODS_PERMISSION = "pay_periods.page.view";
+export const canSeePayPeriods = (user: CurrentUser) => user.isSysadmin || user.permissions.has(PAY_PERIODS_PERMISSION);
 
 export type PayRate = { id: number; employee_id: number; hourly_rate: number; effective_from: string; note: string | null; created_at: string };
 

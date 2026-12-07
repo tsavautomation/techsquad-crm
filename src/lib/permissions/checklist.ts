@@ -48,6 +48,8 @@ export const PAGE_ITEMS: ChecklistItem[] = [
   { key: "insights.page.view", label: "Insights (charts and numbers)" },
   // F13: costs, pay rates and margin. Fred 2026-10-03: only Lucas, Saulo, Fred, Jessica and Luana.
   { key: "job_costing.view", label: "Job costing (costs, pay rates and margin)" },
+  // PP-a: Fred 2026-12-07, "only Fred, Karina, Jessica, Saulo and Luana can see that".
+  { key: "pay_periods.page.view", label: "Pay periods (hours, rates and totals per pay period)" },
   // BK-a: Fred 2026-10-14, "Jessica, Luana, Saulo and Lucas can see the backup versioning, only fred can click a file to recover".
   { key: "backups.page.view", label: "Backups (the nightly copies in OneDrive)" },
   // F28: Fred 2026-10-21. Starts with the Job costing holders; administrators always see it.

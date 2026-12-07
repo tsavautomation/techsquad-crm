@@ -1185,6 +1185,7 @@ export const PT: Record<string, string> = {
   // ---------------------------------------------------------------- F13 Job costing
   "Job costing": "Custo do trabalho",
   "Job costing (costs, pay rates and margin)": "Custo do trabalho (custos, valor-hora e margem)",
+  "Pay periods (hours, rates and totals per pay period)": "Períodos de pagamento (horas, valores e totais por período)",
   "no approved proposal yet": "ainda sem proposta aprovada",
   "Labour": "Mão de obra",
   "{t} on site": "{t} no local",

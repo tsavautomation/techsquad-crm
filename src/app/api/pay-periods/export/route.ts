@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { getSession } from "@/lib/auth/session";
-import { canSeeCosting } from "@/lib/costing/load";
+import { canSeePayPeriods } from "@/lib/costing/load";
 import { formatDate, todayET } from "@/lib/dates";
 import { CSV_HEAD, exportCells, hours, periodCsv, type ExportRow } from "@/lib/payroll/engine";
 import { loadOverrides, loadPeriod, loadSchedule } from "@/lib/payroll/load";
@@ -17,7 +17,7 @@ import { recordsDb } from "@/lib/records/data";
 export async function GET(req: Request) {
   const s = await getSession();
   if (s.status !== "active") return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  if (!canSeeCosting(s.user)) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
+  if (!canSeePayPeriods(s.user)) return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   const url = new URL(req.url);
   const scheduleId = Number(url.searchParams.get("schedule"));
   const startsOn = url.searchParams.get("period") ?? "";

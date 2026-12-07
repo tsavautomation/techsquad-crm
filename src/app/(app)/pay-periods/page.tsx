@@ -6,7 +6,7 @@ import { PayDayEditor } from "@/components/payroll/pay-day-editor";
 import { GroupHoursPanel } from "@/components/payroll/group-hours-panel";
 import { SchedulesPanel } from "@/components/payroll/schedules-panel";
 import { requireUser } from "@/lib/auth/session";
-import { canSeeCosting } from "@/lib/costing/load";
+import { canSeePayPeriods } from "@/lib/costing/load";
 import { formatDate, formatDateTime, nowMs, todayET } from "@/lib/dates";
 import { money } from "@/lib/payroll/engine";
 import { loadOverrides, loadPeriod, loadSchedules, type LineApproval } from "@/lib/payroll/load";
@@ -31,12 +31,12 @@ export async function generateMetadata() {
 // OT (Fred 2026-11-05): each line splits Regular / Overtime by the limit in force, pays the overtime rate and the work-trip premium.
 // PC-a (Fred 2026-11-17): the closing summary per person (regular, overtime approved / refused, time off paid / unpaid,
 // absences without a request, the bank at the period's end, trip days and premium) and what still blocks the approval.
-// Only the Job costing permission (the rule that protects pay rates) may open it. Nothing here goes to OneDrive.
+// PP-a (Fred 2026-12-07): only the Pay periods permission (Fred, Karina, Jessica, Saulo, Luana) may open it. Nothing here goes to OneDrive.
 
 export default async function PayPeriodsPage(props: PageProps<"/pay-periods">) {
   const tr = await getT();
   const user = await requireUser();
-  if (!canSeeCosting(user)) notFound();
+  if (!canSeePayPeriods(user)) notFound();
   const { schedule: sParam, period: pParam } = (await props.searchParams) as { schedule?: string; period?: string };
   const today = todayET();
   const db = await recordsDb();

@@ -52,6 +52,7 @@ describe("checklist", () => {
     const LATER = new Set([
       "insights.page.view",
       "job_costing.view",
+      "pay_periods.page.view",
       "backups.page.view",
       "whatsapp.page.view",
       // Ebay (F32, 20261026010000) and Finance (PI-h, 20261028010000): page keys, but the checklist lists a tab with all six actions.

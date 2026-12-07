@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser, type CurrentUser } from "@/lib/auth/session";
-import { canSeeCosting } from "@/lib/costing/load";
+import { canSeeCosting, canSeePayPeriods } from "@/lib/costing/load";
 import { recordsDb } from "@/lib/records/data";
 import { getTable } from "@/registry";
 import { recordHref } from "@/registry/routes";
@@ -20,6 +20,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const dbError = (message: string): Result => ({ ok: false, message: /row-level security/i.test(message) ? DENIED_MESSAGE : message });
 const employeePage = (id: number) => recordHref(getTable("employees"), id);
 const canEditTrips = (user: CurrentUser) => canSeeCosting(user) || user.permissions.has("administrative.employees.modify");
+/** PP-a: the regular hours (per group, on the Pay periods page; per person) are set by Job costing or Pay periods holders. */
+const canEditHours = (user: CurrentUser) => canSeeCosting(user) || canSeePayPeriods(user);
 
 // ---------------------------------------------------------------- overtime rate (per person, history)
 
@@ -71,7 +73,7 @@ function hoursRow(v: z.output<typeof HoursInput>) {
 
 export async function setGroupHoursAction(group: string, input: HoursInput): Promise<Result> {
   const me = await requireUser();
-  if (!canSeeCosting(me)) return DENIED;
+  if (!canEditHours(me)) return DENIED;
   if (group !== "Field" && group !== "Office") return { ok: false, message: "Pick the group." };
   const parsed = HoursInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
@@ -85,7 +87,7 @@ export async function setGroupHoursAction(group: string, input: HoursInput): Pro
 
 export async function deleteGroupHoursAction(id: number): Promise<Result> {
   const me = await requireUser();
-  if (!canSeeCosting(me)) return DENIED;
+  if (!canEditHours(me)) return DENIED;
   const db = await recordsDb();
   const { count } = await db.from("clock_group_hours").select("id", { count: "exact", head: true });
   if ((count ?? 0) <= 2) return { ok: false, message: "Each group keeps at least one value." };
@@ -99,7 +101,7 @@ export async function deleteGroupHoursAction(id: number): Promise<Result> {
 
 export async function setPersonHoursAction(employeeId: number, input: HoursInput): Promise<Result> {
   const me = await requireUser();
-  if (!canSeeCosting(me)) return DENIED;
+  if (!canEditHours(me)) return DENIED;
   const parsed = HoursInput.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message };
   const db = await recordsDb();
@@ -112,7 +114,7 @@ export async function setPersonHoursAction(employeeId: number, input: HoursInput
 
 export async function deletePersonHoursAction(employeeId: number, id: number): Promise<Result> {
   const me = await requireUser();
-  if (!canSeeCosting(me)) return DENIED;
+  if (!canEditHours(me)) return DENIED;
   const db = await recordsDb();
   const { data, error } = await db.from("employee_daily_hours").delete().eq("id", id).eq("employee_id", employeeId).select("id");
   if (error) return { ok: false, message: error.message };
