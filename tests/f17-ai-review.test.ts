@@ -66,14 +66,13 @@ describe("applyReview: pending work", () => {
     const r = applyReview({ ...base, result: "Completed" }, { report: base.report, return_visit: { needed: true, why: "GC must finish the drywall", days: 5 } });
     expect(r.patch).toEqual({ result: "Partial", partial_reason: "Other" });
     expect(r.notes[0]).toContain("someone has to come back (GC must finish the drywall)");
-    expect(r.returnVisit).toEqual({ why: "GC must finish the drywall", days: 5 });
   });
 });
 
-describe("applyReview: F19 return visit, parts, site facts, issue keys", () => {
+describe("applyReview: F19 parts, site facts, issue keys", () => {
   it("passes them through, cleaned", () => {
     const r = applyReview(base, { report: base.report, return_visit: { needed: true, why: "GC must finish the drywall", days: 5 }, parts: ["- HDMI 2.1 cable 25 ft"], site_facts: ["Rack is in the garage closet.", "Wi-Fi password is Casa1234"], issue_keys: ["WiFi Dropouts", "x"] });
-    expect(r.returnVisit).toEqual({ why: "GC must finish the drywall", days: 5 });
+    expect(r).not.toHaveProperty("returnVisit"); // NV-a: the review proposes no visit
     expect(r.parts).toEqual(["HDMI 2.1 cable 25 ft"]);
     expect(r.siteFacts).toEqual(["Rack is in the garage closet."]);
     expect(r.issueKeys).toEqual(["wifi-dropouts"]);

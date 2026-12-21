@@ -32,7 +32,7 @@ export const AnswerSchema = z.object({
   pending: z.array(z.string()).default([]),
   reason: z.string().nullable().default(null),
   credentials: z.array(z.string()).default([]),
-  // F19-a: does the text say someone has to come back? (EN / PT / ES)
+  // F19-a: does the text say someone has to come back? (EN / PT / ES) Since NV-a it only decides the Result; no visit is proposed.
   return_visit: z.object({ needed: z.boolean().default(false), why: z.string().nullable().default(null), days: z.number().int().min(0).max(60).nullable().default(null) }).nullable().default(null),
   // F19-a: parts or materials the text says are missing or must be ordered.
   parts: z.array(z.string()).default([]),
@@ -106,8 +106,6 @@ export type ReviewOutcome = {
   projectCredentials: string | null;
   /** Plain-English lines for "What the AI changed". Empty when nothing was changed. */
   notes: string[];
-  /** F19-a: a return visit to propose, or null. */
-  returnVisit: { why: string; days: number | null } | null;
   /** F19-a: parts to order (a suggestion only, Fred 2026-10-05). */
   parts: string[];
   /** F19-d: facts for the site history. */
@@ -193,23 +191,13 @@ export function applyReview(input: ReviewInput, answer: ReviewAnswer): ReviewOut
     notes.push("Login details moved to Login and Passwords and added to the project's System Credentials.");
   }
 
-  // 4. F19: return visit, parts, site facts, issue keys. (J-h: a Completed report that needs a return visit was just made Partial, so it gets one too.)
-  const returnVisit = answer.return_visit?.needed ? { why: answer.return_visit.why?.trim() || "The report says someone has to come back.", days: answer.return_visit.days } : null;
+  // 4. F19: parts, site facts, issue keys. NV-a (Fred 2026-12-21): "someone has to come back" only decides the Result
+  // above (the return card follows from Partial); the review proposes no visit, a person schedules it.
   const parts = cleanLines(answer.parts);
   const siteFacts = cleanLines(answer.site_facts).filter((f) => !SECRET.test(f));
   const issueKeys = [...new Set(answer.issue_keys.map((k) => k.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).filter((k) => k.length >= 3 && k.length <= 60))];
 
-  return { patch, projectCredentials, notes, returnVisit, parts, siteFacts, issueKeys };
-}
-
-// ---------------------------------------------------------------- F19-a proposed return visit
-
-/** The start of a proposed return visit: `days` after the report date (3 when unsaid), moved off a weekend, 9:00 AM Eastern local. */
-export function proposedStart(reportDate: string, days: number | null): string {
-  const [y, m, d] = reportDate.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + Math.max(1, days ?? 3)));
-  while (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) dt.setUTCDate(dt.getUTCDate() + 1);
-  return `${dt.toISOString().slice(0, 10)}T09:00`;
+  return { patch, projectCredentials, notes, parts, siteFacts, issueKeys };
 }
 
 // ---------------------------------------------------------------- F19-d site history

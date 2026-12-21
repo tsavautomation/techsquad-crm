@@ -1,9 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decrypt, encrypt } from "@/lib/crypto";
-import { fromDateTimeLocalET } from "@/lib/dates";
 import { runAutomationsForRecord } from "@/lib/engine/automations";
-import { returnDueDate } from "@/lib/field-day/day";
 import { dumpRecordPdfSafely } from "@/lib/files/record-pdf";
 import { loadFieldDay, resolveScheduler } from "@/lib/field-day/return-card";
 import { buildTitle } from "@/lib/records/title";
@@ -13,7 +11,7 @@ import { getTable } from "@/registry";
 import { recordHref } from "@/registry/routes";
 import { aiConfigured, claude, describeError } from "./claude";
 import { extractFactsForReport } from "./facts";
-import { applyReview, parseAnswer, proposedStart, REVIEW_MODEL, SYSTEM_PROMPT, userPrompt, type ReviewInput } from "./review-apply";
+import { applyReview, parseAnswer, REVIEW_MODEL, SYSTEM_PROMPT, userPrompt, type ReviewInput } from "./review-apply";
 import { AI_REVIEW_AUTOMATION_ID, loadAiSettings } from "./review-queue";
 import { updateSiteSummary } from "./site-history";
 
@@ -26,7 +24,6 @@ type Row = {
   id: number;
   project_id: number | null;
   visit_id: number | null;
-  vehicle_id: number | null;
   date: string | null;
   report: string | null;
   problems: string | null;
@@ -38,9 +35,8 @@ type Row = {
   logins_and_passwords: string | null;
   created_by: string | null;
   ai_review_status: string | null;
-  team: { target_id: number }[];
 };
-const COLS = "id, project_id, visit_id, vehicle_id, date, report, problems, materials_used, outcome, result, partial_reason, missing_items, logins_and_passwords, created_by, ai_review_status, team:job_reports_team(target_id)";
+const COLS = "id, project_id, visit_id, date, report, problems, materials_used, outcome, result, partial_reason, missing_items, logins_and_passwords, created_by, ai_review_status";
 
 export type ReviewSummary = { reviewed: number; skipped: number; errors: number };
 
@@ -60,38 +56,8 @@ async function knownIssueKeys(db: SupabaseClient, projectId: number | null): Pro
   return [...new Set(((data ?? []) as { issue_keys: string[] }[]).flatMap((r) => r.issue_keys))].slice(0, 40);
 }
 
-/** F19-a: one proposed return visit per report, for the PM to approve or discard on the calendar. */
-async function proposeReturnVisit(db: SupabaseClient, row: Row, why: string, days: number | null, parts: string[]): Promise<string | null> {
-  if (!row.project_id || !row.date) return null;
-  const { data: existing } = await db.from("visits").select("id").eq("proposed_from_report_id", row.id).is("deleted_at", null).limit(1);
-  if (existing?.length) return null;
-  const settings = await loadFieldDay(db);
-  const when = days ?? (row.partial_reason ? Number(returnDueDate(row.partial_reason, row.date, settings).slice(8, 10)) - Number(row.date.slice(8, 10)) : null);
-  const startsAt = fromDateTimeLocalET(proposedStart(row.date, when && when > 0 ? when : null));
-  const { data: task } = await db.from("tasks").select("id").eq("job_report_id", row.id).is("deleted_at", null).limit(1);
-  const lines = [`Proposed by the AI review of Job Report #${row.id} (${row.date}): ${why}`, parts.length ? `Parts to order: ${parts.join(", ")}` : null].filter(Boolean);
-  const vt = getTable("visits");
-  const values: Record<string, unknown> = {
-    project_id: row.project_id,
-    starts_at: startsAt,
-    duration: "120",
-    arrival_window: "60",
-    technician_id: row.team[0]?.target_id ?? null,
-    vehicle_id: row.vehicle_id,
-    service_type: null,
-    status: "Proposed",
-    instructions: lines.join("\n"),
-    proposed_from_report_id: row.id,
-    return_task_id: (task?.[0] as { id: number } | undefined)?.id ?? null,
-  };
-  values.title = await buildTitle(vt, values, null, db);
-  const { data: v, error } = await db.from("visits").insert(values).select("id").single();
-  if (error) throw new Error(`proposed visit: ${error.message}`);
-  const id = (v as { id: number }).id;
-  const others = row.team.slice(1).map((t) => ({ record_id: id, target_id: t.target_id }));
-  if (others.length) await db.from("visits_team").insert(others);
-  return `proposed return visit #${id} (${startsAt.slice(0, 10)})`;
-}
+// NV-a (Fred 2026-12-21, SPEC §9.1): the review never creates a visit. Only a person puts a visit on the
+// calendar (the return card's "Schedule visit" button); F19-a's proposed return visit is gone.
 
 /** F19-c: the 3rd report with the same issue key on a project raises one Root Cause task for the scheduler. */
 async function rootCauseCheck(db: SupabaseClient, row: Row, keys: string[]): Promise<string[]> {
@@ -186,7 +152,7 @@ export async function reviewReport(db: SupabaseClient, id: number): Promise<"don
     // What the review changed sets off the usual follow-ups: missing items → project checklist, Partial → return card (F2).
     const changed = Object.keys(out.patch);
     if (changed.length) followUps.push(...(await runAutomationsForRecord(db, "job_reports", id, changed, row.created_by)));
-    // F19: return visit, root cause, site history, reality check — each on its own, never breaking the review.
+    // F19: root cause, site history, reality check — each on its own, never breaking the review.
     const safely = async (what: string, fn: () => Promise<string[] | string | null>) => {
       try {
         const r = await fn();
@@ -196,7 +162,6 @@ export async function reviewReport(db: SupabaseClient, id: number): Promise<"don
         followUps.push(`${what} failed: ${e instanceof Error ? e.message : String(e)}`);
       }
     };
-    if (out.returnVisit) await safely("return visit", () => proposeReturnVisit(db, row, out.returnVisit!.why, out.returnVisit!.days, out.parts));
     await safely("root cause", () => rootCauseCheck(db, row, out.issueKeys));
     if (out.siteFacts.length && row.project_id) {
       await safely("site history", async () => {

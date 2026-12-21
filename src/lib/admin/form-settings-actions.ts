@@ -63,7 +63,7 @@ export async function saveFormSettingsAction(table: string, fields: z.input<type
       if (missing.length) return { ok: false, message: `${f.label}: options can be retired but not removed (${missing[0].label}).` };
       if (!f.options.some((o) => !o.retired)) return { ok: false, message: `${f.label}: keep at least one option available.` };
     }
-    const optionsChanged = f.options && JSON.stringify(f.options.map((o) => ({ ...o, retired: o.retired || undefined }))) !== JSON.stringify((b.options ?? []).map((o) => ({ value: o.value, label: o.label, color: o.color, retired: undefined })));
+    const optionsChanged = f.options && JSON.stringify(f.options.map((o) => ({ ...o, retired: o.retired || undefined }))) !== JSON.stringify((b.options ?? []).map((o) => ({ value: o.value, label: o.label, color: o.color, retired: o.retired || undefined })));
     const row = {
       table_name: t.name,
       field_name: f.name,

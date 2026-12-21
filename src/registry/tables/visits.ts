@@ -12,6 +12,8 @@ export const DURATIONS = [
   { label: "2 h", value: "120" },
   { label: "3 h", value: "180" },
   { label: "4 h", value: "240" },
+  // Fred 2026-12-21 (SPEC §9.1 NV-b): five hours, between 4 h and 6 h.
+  { label: "5 h", value: "300" },
   { label: "6 h", value: "360" },
   // Fred 2026-10-07 (SPEC §9.1 F21-e): a full day is 7 hours, not 8.
   { label: "7 h (full day)", value: "420" },
@@ -112,7 +114,9 @@ export const visits: TableDef = {
       default: "Scheduled",
       options: [
         // F19-a: proposed by the AI review of a Job Report; a PM approves (→ Scheduled) or discards it.
-        { label: "Proposed", value: "Proposed", color: "#a16207" },
+        // NV-a (Fred 2026-12-21): the review no longer creates visits, so nothing new becomes Proposed. The option is
+        // retired (not offered on the form) and stays only so the old ones, live or in Deleted Items, still read right.
+        { label: "Proposed", value: "Proposed", color: "#a16207", retired: true },
         { label: "Scheduled", value: "Scheduled", color: "#2563eb" },
         { label: "On the way", value: "On the way", color: "#7c3aed" },
         { label: "On site", value: "On site", color: "#d97706" },
@@ -129,7 +133,7 @@ export const visits: TableDef = {
     { name: "checked_out_at", label: "Checked out", type: "datetime", readOnly: true, formHidden: true, legacy: NEW },
     // "Schedule return" on a return card fills this; the card then points at this visit.
     { name: "return_task_id", label: "Return card", type: "lookup", formHidden: true, lookup: { table: "tasks" }, legacy: NEW },
-    // F19-a: the Job Report whose AI review proposed this return visit.
+    // F19-a: the Job Report whose AI review proposed this return visit (history only since NV-a: nothing fills it any more).
     { name: "proposed_from_report_id", label: "Proposed from report", type: "lookup", readOnly: true, formHidden: true, lookup: { table: "job_reports" }, legacy: NEW },
     {
       name: "repeat",

@@ -66,7 +66,8 @@ describe("event times", () => {
     expect(snapDuration(10)).toBe("30");
     expect(snapDuration(75)).toBe("60");
     expect(snapDuration(100)).toBe("90");
-    expect(snapDuration(300)).toBe("240");
+    expect(snapDuration(300)).toBe("300"); // NV-b: 5 h is an option now
+    expect(snapDuration(260)).toBe("240");
     expect(snapDuration(900)).toBe("420");
   });
 });

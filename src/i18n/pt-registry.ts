@@ -14,6 +14,7 @@ export const PT_REGISTRY: Record<string, string> = {
   "4 h": "4 h",
   "45 min": "45 min",
   "5 - Pending": "5 - Pendente",
+  "5 h": "5 h",
   "6 h": "6 h",
   "7 h (full day)": "7 h (dia inteiro)",
   "ARAKNIS": "ARAKNIS",

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { distanceKm, estimatedDriveMin, realityFlags, type RealityInput } from "@/lib/reports/reality";
-import { proposedStart } from "@/lib/ai/review-apply";
 
 // F19-b Report vs. reality: arrival vs the drive from the warehouse, hours vs the clock, vehicle, van position.
 
@@ -80,13 +79,5 @@ describe("realityFlags", () => {
     expect(realityFlags(i)[0].text).toMatch(/no trip that day/);
     i.trips = null;
     expect(realityFlags(i)).toEqual([]);
-  });
-});
-
-describe("proposedStart (F19-a)", () => {
-  it("lands on a weekday at 9:00, `days` after the report (3 when unsaid)", () => {
-    expect(proposedStart("2026-10-05", null)).toBe("2026-10-08T09:00"); // Monday + 3 = Thursday
-    expect(proposedStart("2026-10-08", 2)).toBe("2026-10-12T09:00"); // Thursday + 2 = Saturday → Monday
-    expect(proposedStart("2026-10-05", 0)).toBe("2026-10-06T09:00"); // never the same day
   });
 });
