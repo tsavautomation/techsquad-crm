@@ -2,24 +2,27 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiConfigured, claude, describeError } from "@/lib/ai/claude";
 import { formatDateTime } from "@/lib/dates";
-import { fallbackTriage, ignoredByRule, joinsConversation, parseTriage, QUIET_MS, THREAD_LIMIT, threadPrompt, threadText, TRIAGE_SYSTEM, type IgnoreRule, type ThreadMessage, type Triage } from "./triage-engine";
+import { applyReading, fallbackTriage, ignoredByRule, parseTriage, pickConversation, QUIET_MS, THREAD_LIMIT, threadPrompt, threadText, TRIAGE_SYSTEM, US, type IgnoreRule, type Status, type ThreadMessage, type Triage } from "./triage-engine";
 
 // F28-b: messages gather on conversations; after a quiet period Claude reads the thread and updates the card.
 // Never throws: when the key is missing or the model fails, the card still shows the latest message's first
 // 80 characters as an FYI (triage = fallback) and the reason is kept on the row and in automation_runs (900503).
+// WA-a (Fred 2026-12-21): the AI also says where the conversation stands (small talk / waiting on us / replied /
+// resolved) and nextStatus() turns that into the card's status: small talk never shows, a solved one is marked
+// done by itself, a "thank you" after that lands on the finished card and changes nothing.
 
 export const TRIAGE_AUTOMATION_ID = 900503;
 /** Fast and cheap: a short thread, one small JSON answer. */
 export const TRIAGE_MODEL = "claude-haiku-5-5";
 
-type MessageRow = { id: number; captured_at: string; chat: string; sender: string | null; body: string };
-type ConvRow = { id: number; chat: string; project_id: number | null; event_id: number | null; started_at: string; last_message_at: string; message_count: number; ai_pending: boolean; ai_at: string | null; read_through: number | null; status: "open" | "in_progress" | "done" | "dismissed"; summary: string; customer: string | null };
+type MessageRow = { id: number; captured_at: string; chat: string; sender: string | null; body: string; direction: "in" | "out" };
+type ConvRow = { id: number; chat: string; project_id: number | null; event_id: number | null; started_at: string; last_message_at: string; message_count: number; ai_pending: boolean; ai_at: string | null; read_through: number | null; status: Status; ai_hold: boolean; triage: "ai" | "fallback"; summary: string; customer: string | null };
 
-const CONV_COLS = "id, chat, project_id, event_id, started_at, last_message_at, message_count, ai_pending, ai_at, read_through, status, summary, customer";
+const CONV_COLS = "id, chat, project_id, event_id, started_at, last_message_at, message_count, ai_pending, ai_at, read_through, status, ai_hold, triage, summary, customer";
 
 /** Ingest: puts a stored message on the chat's open conversation, or starts one. Returns the conversation id. */
 export async function fileMessage(db: SupabaseClient, messageId: number): Promise<number | null> {
-  const { data } = await db.from("wa_messages").select("id, captured_at, chat, sender, body, conversation_id").eq("id", messageId).maybeSingle();
+  const { data } = await db.from("wa_messages").select("id, captured_at, chat, sender, body, direction, conversation_id").eq("id", messageId).maybeSingle();
   const m = data as (MessageRow & { conversation_id: number | null }) | null;
   if (!m) return null;
   if (m.conversation_id) return m.conversation_id;
@@ -30,9 +33,11 @@ export async function fileMessage(db: SupabaseClient, messageId: number): Promis
     await db.from("wa_messages").update({ muted: true }).eq("id", m.id);
     return null;
   }
-  const { data: open } = await db.from("wa_conversations").select(CONV_COLS).eq("chat", m.chat).in("status", ["open", "in_progress"]).order("last_message_at", { ascending: false }).limit(1).maybeSingle();
-  let conv = open as ConvRow | null;
-  if (conv && !joinsConversation(conv, Date.parse(m.captured_at))) conv = null;
+  // WA-a: the chat's most recent card still being worked, else its most recent done one (a closing "thank you").
+  const { data: recent } = await db.from("wa_conversations").select(CONV_COLS).eq("chat", m.chat).neq("status", "dismissed").order("last_message_at", { ascending: false }).limit(8);
+  let conv = pickConversation((recent ?? []) as ConvRow[], Date.parse(m.captured_at));
+  // Our own message never starts a card: it only answers one.
+  if (!conv && m.direction === "out") return null;
   if (!conv) {
     const { data: created, error } = await db.from("wa_conversations").insert({ chat: m.chat, started_at: m.captured_at, last_message_at: m.captured_at, message_count: 0, customer: m.chat.slice(0, 120), summary: m.body.replace(/\s+/g, " ").trim().slice(0, 80) }).select(CONV_COLS).single();
     if (error || !created) return null;
@@ -47,16 +52,27 @@ export async function fileMessage(db: SupabaseClient, messageId: number): Promis
 }
 
 async function loadThread(db: SupabaseClient, convId: number): Promise<MessageRow[]> {
-  const { data } = await db.from("wa_messages").select("id, captured_at, chat, sender, body").eq("conversation_id", convId).order("id", { ascending: false }).limit(THREAD_LIMIT);
+  const { data } = await db.from("wa_messages").select("id, captured_at, chat, sender, body, direction").eq("conversation_id", convId).order("id", { ascending: false }).limit(THREAD_LIMIT);
   return ((data ?? []) as MessageRow[]).reverse();
 }
 
+let staffCache: { at: number; names: string[] } | null = null;
+
+/** The people with an office or technician login: in a group chat their messages are Tech Squad's own replies. */
+async function staffNames(db: SupabaseClient): Promise<string[]> {
+  if (staffCache && Date.now() - staffCache.at < 10 * 60_000) return staffCache.names;
+  const { data } = await db.from("profiles").select("first_name, last_name").eq("active", true).is("contact_id", null).order("first_name");
+  const names = [...new Set(((data ?? []) as { first_name: string | null; last_name: string | null }[]).map((p) => [p.first_name, p.last_name].filter(Boolean).join(" ").trim()).filter(Boolean))];
+  staffCache = { at: Date.now(), names };
+  return names;
+}
+
 /** Asks the model about a thread. Returns the triage or the reason it failed. */
-export async function askTriage(chat: string, messages: ThreadMessage[], previous: { summary: string; readThroughIndex: number } | null): Promise<{ ok: true; triage: Triage } | { ok: false; message: string }> {
+export async function askTriage(chat: string, messages: ThreadMessage[], previous: { summary: string; readThroughIndex: number; status?: Status } | null, staff: string[] = []): Promise<{ ok: true; triage: Triage } | { ok: false; message: string }> {
   if (!aiConfigured()) return { ok: false, message: "ANTHROPIC_API_KEY is not set" };
   const last = messages[messages.length - 1];
   try {
-    const res = await claude().messages.create({ model: TRIAGE_MODEL, max_tokens: 900, system: TRIAGE_SYSTEM, messages: [{ role: "user", content: threadPrompt(chat, messages, previous) }] });
+    const res = await claude().messages.create({ model: TRIAGE_MODEL, max_tokens: 2000, system: TRIAGE_SYSTEM, messages: [{ role: "user", content: threadPrompt(chat, messages, previous, staff) }] });
     const raw = res.content.find((b) => b.type === "text")?.text ?? "";
     const answer = parseTriage(raw, { chat, sender: last?.sender ?? null, body: last?.body ?? "" });
     return answer ? { ok: true, triage: answer } : { ok: false, message: `The AI answer could not be read (${res.stop_reason ?? "?"}): ${raw.slice(0, 300)}` };
@@ -84,9 +100,9 @@ export async function readConversation(db: SupabaseClient, convId: number, depth
     return { ok: true, triage: "ai", message: "nothing new" };
   }
   const readIdx = conv.read_through ? thread.findIndex((m) => m.id > conv.read_through!) : 0;
-  const previous = conv.ai_at && readIdx > 0 ? { summary: conv.summary, readThroughIndex: readIdx } : null;
-  const msgs: ThreadMessage[] = thread.map((m) => ({ at: formatDateTime(m.captured_at), sender: m.sender, body: m.body }));
-  const r = await askTriage(conv.chat, msgs, previous);
+  const previous = conv.ai_at && readIdx > 0 ? { summary: conv.summary, readThroughIndex: readIdx, status: conv.status } : null;
+  const msgs: ThreadMessage[] = thread.map((m) => ({ at: formatDateTime(m.captured_at), sender: m.sender, body: m.body, out: m.direction === "out" }));
+  const r = await askTriage(conv.chat, msgs, previous, await staffNames(db).catch(() => []));
 
   // A new subject in the same chat: the unread messages start their own card.
   if (r.ok && previous && !r.triage.continues_previous && depth < 1) {
@@ -103,13 +119,16 @@ export async function readConversation(db: SupabaseClient, convId: number, depth
   }
 
   const t = r.ok ? r.triage : fallbackTriage({ chat: conv.chat, sender: newest.sender, body: newest.body });
-  const { continues_previous: _cp, ...fields } = t;
+  const { continues_previous: _cp, stage, ...fields } = t;
   void _cp;
+  // WA-a: where the conversation stands decides the card's status (a failed reading never hides a card).
+  const { status, moved } = applyReading(conv, r.ok ? stage : null);
+  const change = moved ? { status, status_by: "ai" } : {};
   const { error } = await db
     .from("wa_conversations")
-    .update({ ...fields, ai_pending: false, ai_at: new Date().toISOString(), read_through: newest.id, triage: r.ok ? "ai" : "fallback", triage_error: r.ok ? null : r.message })
+    .update({ ...fields, ...change, ai_pending: false, ai_at: new Date().toISOString(), read_through: newest.id, triage: r.ok ? "ai" : "fallback", triage_error: r.ok ? null : r.message })
     .eq("id", convId);
-  await db.from("automation_runs").insert({ automation_id: TRIAGE_AUTOMATION_ID, table_name: "wa_conversations", record_id: convId, event: "ai_read", status: r.ok && !error ? "done" : "error", detail: r.ok ? { category: t.category, priority: t.priority, messages: thread.length, ...(error ? { write_error: error.message } : {}) } : { fallback: true, reason: r.message } });
+  await db.from("automation_runs").insert({ automation_id: TRIAGE_AUTOMATION_ID, table_name: "wa_conversations", record_id: convId, event: "ai_read", status: r.ok && !error ? "done" : "error", detail: r.ok ? { stage, status, category: t.category, priority: t.priority, messages: thread.length, ...(error ? { write_error: error.message } : {}) } : { fallback: true, reason: r.message } });
   if (conv.project_id) await syncProjectEvent(db, convId).catch(() => undefined);
   if (error) return { ok: false, triage: "fallback", message: error.message };
   return r.ok ? { ok: true, triage: "ai" } : { ok: true, triage: "fallback", message: r.message };
@@ -126,7 +145,7 @@ export async function readPending(db: SupabaseClient, limit = 10, nowMs = Date.n
 
 /** Messages that never joined a conversation (the request died after the insert). */
 export async function fileMissing(db: SupabaseClient, limit = 20): Promise<number> {
-  const { data } = await db.from("wa_messages").select("id").is("conversation_id", null).eq("muted", false).order("id").limit(limit);
+  const { data } = await db.from("wa_messages").select("id").is("conversation_id", null).eq("muted", false).eq("direction", "in").order("id").limit(limit);
   const ids = ((data ?? []) as { id: number }[]).map((r) => r.id);
   for (const id of ids) await fileMessage(db, id);
   return ids.length;
@@ -145,7 +164,7 @@ export async function syncProjectEvent(db: SupabaseClient, convId: number, userI
     return;
   }
   const thread = await loadThread(db, convId);
-  const body = threadText(conv.chat, thread.map((m) => ({ at: m.captured_at, sender: m.sender, body: m.body })), formatDateTime);
+  const body = threadText(conv.chat, thread.map((m) => ({ at: m.captured_at, sender: m.direction === "out" ? US : m.sender, body: m.body })), formatDateTime);
   const fields = { project_id: conv.project_id, occurred_at: conv.started_at, actor: conv.customer ?? conv.chat, title: `WhatsApp: ${conv.summary || conv.chat}`, body, deleted_at: null };
   if (conv.event_id) {
     await db.from("project_events").update(fields).eq("id", conv.event_id);

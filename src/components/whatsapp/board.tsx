@@ -3,13 +3,13 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BellOff, CalendarPlus, FolderKanban, Loader2, MessageCircle, Phone, X } from "lucide-react";
+import { BellOff, Bot, CalendarPlus, FolderKanban, Loader2, MessageCircle, Phone, Reply, X } from "lucide-react";
 import { toast } from "sonner";
 import { formatDateTime } from "@/lib/dates";
 import { searchProjectsAction } from "@/lib/mail/actions";
 import { assignWaProjectAction, muteChatAction, updateWaCardAction } from "@/lib/whatsapp/actions";
 import type { WaCard } from "@/lib/whatsapp/load";
-import { CATEGORIES, CATEGORY_ICON, CATEGORY_LABEL, PRIORITY_LABEL, STATUS_LABEL, STATUSES, telHref, tone, type Tone } from "@/lib/whatsapp/triage-engine";
+import { CATEGORIES, CATEGORY_ICON, CATEGORY_LABEL, FINISHED_STATUSES, PRIORITY_LABEL, STATUS_LABEL, STATUSES, telHref, tone, type Tone } from "@/lib/whatsapp/triage-engine";
 import { cn } from "@/lib/utils";
 import { useT } from "@/i18n/client";
 
@@ -20,6 +20,9 @@ import { useT } from "@/i18n/client";
 // The page refreshes itself every 20 seconds while it is on screen, so the whole team sees the same board.
 // F28-c: a card set to done or dismissed leaves the board; Mute this chat silences a group; a service call tied
 // to a project offers Schedule a visit (the visit form opens with the project and the request filled in).
+// WA-a (Fred 2026-12-21): green = a request, yellow = something is not working, red = cannot wait, blue =
+// Tech Squad replied (those sit below the cards still waiting on us). The AI marks a solved conversation done by
+// itself; the finished view tags those "Closed by AI" and the small-talk ones "No request".
 
 const REFRESH_MS = 20_000;
 
@@ -27,10 +30,14 @@ const TONE: Record<Tone, string> = {
   bad: "border-l-bad-fg bg-bad-bg/60",
   warn: "border-l-warn-fg bg-warn-bg/60",
   ok: "border-l-ok-fg bg-ok-bg/60",
+  info: "border-l-info-fg bg-info-bg/60",
   muted: "border-l-border bg-muted/60 text-muted-foreground",
 };
 
-export function WaBoard({ cards, people, visitsNewHref }: { cards: WaCard[]; people: string[]; visitsNewHref: string }) {
+/** A card is rebuilt when the server says its status or person changed (the AI moved it), so its colour follows. */
+const cardKey = (c: WaCard) => `${c.id}:${c.status}:${c.assigned_to ?? ""}`;
+
+export function WaBoard({ cards, people, visitsNewHref, searched }: { cards: WaCard[]; people: string[]; visitsNewHref: string; searched?: boolean }) {
   const t = useT();
   const router = useRouter();
 
@@ -41,14 +48,14 @@ export function WaBoard({ cards, people, visitsNewHref }: { cards: WaCard[]; peo
     return () => clearInterval(id);
   }, [router]);
 
-  if (!cards.length) return <p className="rounded-2xl border border-dashed bg-card px-6 py-10 text-center text-text-2">{t("No WhatsApp messages in this period.")}</p>;
+  if (!cards.length) return <p className="rounded-2xl border border-dashed bg-card px-6 py-10 text-center text-text-2">{searched ? t("Nothing found.") : t("No WhatsApp messages in this period.")}</p>;
 
   return (
     <>
       {/* Phones: one list, urgent first. */}
       <ul className="grid gap-3 md:hidden">
         {cards.map((card) => (
-          <li key={card.id}>
+          <li key={cardKey(card)}>
             <Card card={card} people={people} visitsNewHref={visitsNewHref} showCategory />
           </li>
         ))}
@@ -67,7 +74,7 @@ export function WaBoard({ cards, people, visitsNewHref }: { cards: WaCard[]; peo
                 <span className="text-xs font-normal text-text-2 tabular-nums">{list.length}</span>
               </h2>
               {list.map((card) => (
-                <Card key={card.id} card={card} people={people} visitsNewHref={visitsNewHref} />
+                <Card key={cardKey(card)} card={card} people={people} visitsNewHref={visitsNewHref} />
               ))}
             </section>
           );
@@ -90,8 +97,8 @@ function Card({ card, people, visitsNewHref, showCategory }: { card: WaCard; peo
     start(async () => {
       const r = await updateWaCardAction(card.id, patch);
       if (!r.ok) toast.error(r.message);
-      // Done or dismissed: the card leaves the board (Show finished has it).
-      else if (patch.status === "done" || patch.status === "dismissed") router.refresh();
+      // The card changes side (board ↔ Show finished) or colour: reload the list.
+      else if (patch.status) router.refresh();
     });
   const mute = () =>
     start(async () => {
@@ -128,7 +135,18 @@ function Card({ card, people, visitsNewHref, showCategory }: { card: WaCard; peo
               <span aria-hidden>{CATEGORY_ICON[card.category]}</span> {t(CATEGORY_LABEL[card.category])}
             </span>
           )}
-          {card.priority === "urgent" && status !== "done" && status !== "dismissed" && <span className="rounded-md bg-bad-fg px-1.5 py-0.5 text-[11px] font-semibold text-white uppercase">{t(PRIORITY_LABEL.urgent)}</span>}
+          {status === "replied" && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-info-fg px-1.5 py-0.5 text-[11px] font-semibold text-white">
+              <Reply className="size-3" aria-hidden /> {t("Replied")}
+            </span>
+          )}
+          {status === "quiet" && <span className="rounded-md bg-card px-1.5 py-0.5 text-[11px] font-medium">{t("No request")}</span>}
+          {status === "done" && card.status_by === "ai" && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-card px-1.5 py-0.5 text-[11px] font-medium">
+              <Bot className="size-3" aria-hidden /> {t("Closed by AI")}
+            </span>
+          )}
+          {card.priority === "urgent" && (status === "open" || status === "in_progress") && <span className="rounded-md bg-bad-fg px-1.5 py-0.5 text-[11px] font-semibold text-white uppercase">{t(PRIORITY_LABEL.urgent)}</span>}
         </div>
       </div>
 
@@ -148,7 +166,7 @@ function Card({ card, people, visitsNewHref, showCategory }: { card: WaCard; peo
       {card.triage === "fallback" && !card.ai_pending && <p className="mt-1 text-xs text-warn-fg">{t("AI could not read this conversation: {reason}", { reason: card.triage_error ?? "?" })}</p>}
 
       <ProjectPick card={card} />
-      {card.project_id && (card.category === "service_call" || card.category === "scheduling") && status !== "done" && status !== "dismissed" && (
+      {card.project_id && (card.category === "service_call" || card.category === "scheduling") && !FINISHED_STATUSES.includes(status) && (
         <Link href={visitHref} className="mt-2 inline-flex h-11 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-sm font-semibold text-primary-foreground hover:brightness-95 md:h-9 md:text-[13px]">
           <CalendarPlus className="size-4" aria-hidden /> {t("Schedule a visit")}
         </Link>
@@ -161,7 +179,7 @@ function Card({ card, people, visitsNewHref, showCategory }: { card: WaCard; peo
           {card.messages.map((m) => (
             <li key={m.id} className="rounded-lg bg-card/80 px-3 py-1.5 whitespace-pre-wrap">
               <span className="text-xs text-text-2 tabular-nums">
-                {formatDateTime(m.captured_at)} · {m.sender ?? card.chat}:{" "}
+                {formatDateTime(m.captured_at)} · {m.out ? t("Tech Squad") : (m.sender ?? card.chat)}:{" "}
               </span>
               {m.body}
             </li>
@@ -183,7 +201,7 @@ function Card({ card, people, visitsNewHref, showCategory }: { card: WaCard; peo
               save({ status: e.target.value });
             }}
           >
-            {STATUSES.map((s) => (
+            {STATUSES.filter((s) => s !== "quiet" || status === "quiet").map((s) => (
               <option key={s} value={s}>
                 {t(STATUS_LABEL[s])}
               </option>

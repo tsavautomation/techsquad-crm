@@ -19,6 +19,8 @@ const Body = z.object({
   chat: z.string().trim().min(1).max(300),
   sender: z.string().trim().max(300).nullish(),
   body: z.string().trim().min(1).max(20_000),
+  // WA-a: "out" = a message Tech Squad sent (no agent sends these yet; the board is ready for them).
+  direction: z.enum(["in", "out"]).optional(),
 });
 
 function authorized(req: Request) {
@@ -46,7 +48,7 @@ export async function POST(req: Request) {
   const db = adminDb();
   const { data, error } = await db
     .from("wa_messages")
-    .upsert({ device: b.device, notif_id: b.notif_id, captured_at: b.captured_at ?? new Date().toISOString(), chat: b.chat, sender: b.sender || b.chat, body: b.body }, { onConflict: "device,notif_id", ignoreDuplicates: true })
+    .upsert({ device: b.device, notif_id: b.notif_id, captured_at: b.captured_at ?? new Date().toISOString(), chat: b.chat, sender: b.sender || b.chat, body: b.body, direction: b.direction ?? "in" }, { onConflict: "device,notif_id", ignoreDuplicates: true })
     .select("id");
   if (error) return Response.json({ ok: false, error: error.message }, { status: 500 });
   const id = (data as { id: number }[] | null)?.[0]?.id;

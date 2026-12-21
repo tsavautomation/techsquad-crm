@@ -10,7 +10,7 @@ describe("reading the triage answer", () => {
   it("accepts the JSON object with or without a code fence or chatter", () => {
     const json = '{"category":"service_call","priority":"urgent","customer":"Fred Smiliansky","phone":"555-668-7666","system":"Crestron","summary":"Fred needs an urgent service call: the Crestron system is frozen.","details":"Crestron system frozen; call 555-668-7666","continues_previous":true}';
     const a = parseTriage("```json\n" + json + "\n```", m);
-    expect(a).toEqual({ category: "service_call", priority: "urgent", customer: "Fred Smiliansky", phone: "555-668-7666", system: "Crestron", summary: "Fred needs an urgent service call: the Crestron system is frozen.", details: "Crestron system frozen; call 555-668-7666", continues_previous: true });
+    expect(a).toEqual({ stage: "waiting", category: "service_call", priority: "urgent", customer: "Fred Smiliansky", phone: "555-668-7666", system: "Crestron", summary: "Fred needs an urgent service call: the Crestron system is frozen.", details: "Crestron system frozen; call 555-668-7666", continues_previous: true });
     expect(parseTriage("Here you go: " + json + " Anything else?", m)?.category).toBe("service_call");
   });
 
@@ -51,7 +51,7 @@ describe("reading the triage answer", () => {
     expect(again).toContain("Earlier card for this chat (messages 1-2): John said good morning.");
     expect(again).toContain("New messages start at 3.");
     expect(TRIAGE_SYSTEM).toContain("continues_previous");
-    expect(TRIAGE_SYSTEM).toContain("a greeting followed by a request is the request");
+    expect(TRIAGE_SYSTEM).toContain("A greeting followed by a request is the request");
     // F28-c (Fred 2026-10-22): no translation; the summary keeps the language of the messages.
     expect(TRIAGE_SYSTEM).toContain("Portuguese messages get a Portuguese summary");
     expect(TRIAGE_SYSTEM).toContain("never translate");
@@ -61,11 +61,12 @@ describe("reading the triage answer", () => {
 
 describe("grouping messages into conversations (F28-b)", () => {
   const now = Date.parse("2026-10-21T15:00:00Z");
-  it("a message joins the chat's open card within a day, but not a finished card or a stale one", () => {
+  it("a message joins the chat's card within a day (a done one too, WA-a), but not a dismissed card or a stale one", () => {
     expect(joinsConversation({ status: "open", last_message_at: "2026-10-21T14:00:00Z" }, now)).toBe(true);
     expect(joinsConversation({ status: "in_progress", last_message_at: "2026-10-20T16:00:00Z" }, now)).toBe(true);
     expect(joinsConversation({ status: "open", last_message_at: new Date(now - CONVERSATION_IDLE_MS).toISOString() }, now)).toBe(false);
-    expect(joinsConversation({ status: "done", last_message_at: "2026-10-21T14:59:00Z" }, now)).toBe(false);
+    expect(joinsConversation({ status: "done", last_message_at: "2026-10-21T14:59:00Z" }, now)).toBe(true);
+    expect(joinsConversation({ status: "done", last_message_at: "2026-10-20T14:59:00Z" }, now)).toBe(false);
     expect(joinsConversation({ status: "dismissed", last_message_at: "2026-10-21T14:59:00Z" }, now)).toBe(false);
   });
 
@@ -95,11 +96,13 @@ describe("phones", () => {
 });
 
 describe("Fred's colours and the board order", () => {
-  it("red when urgent, yellow when we must do something, green when nothing is needed, grey when finished", () => {
+  it("WA-a: red when it cannot wait, yellow when something is not working, green for a request, blue once we replied, grey when finished", () => {
     expect(tone({ category: "service_call", priority: "urgent", status: "open" })).toBe("bad");
     expect(tone({ category: "fyi", priority: "urgent", status: "in_progress" })).toBe("bad");
     expect(tone({ category: "follow_up", priority: "normal", status: "open" })).toBe("warn");
-    expect(tone({ category: "quote", priority: "low", status: "open" })).toBe("warn");
+    expect(tone({ category: "quote", priority: "low", status: "open" })).toBe("ok");
+    expect(tone({ category: "service_call", priority: "urgent", status: "replied" })).toBe("info");
+    expect(tone({ category: "fyi", priority: "low", status: "quiet" })).toBe("muted");
     expect(tone({ category: "fyi", priority: "low", status: "open" })).toBe("ok");
     expect(tone({ category: "service_call", priority: "urgent", status: "done" })).toBe("muted");
     expect(tone({ category: "fyi", priority: "normal", status: "dismissed" })).toBe("muted");

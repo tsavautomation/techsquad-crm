@@ -10,7 +10,7 @@ import { adminDb, hasAdminKey } from "@/lib/supabase/admin";
 import { getTable } from "@/registry";
 import { recordHref } from "@/registry/routes";
 import { canSeeWhatsApp, loadBoard, WINDOWS } from "./load";
-import { CATEGORY_LABEL, STATUSES } from "./triage-engine";
+import { BOARD_STATUSES, CATEGORY_LABEL, holdAfterManual, STATUSES, type Status } from "./triage-engine";
 import { syncProjectEvent, TRIAGE_MODEL } from "./triage";
 
 // F28: working the WhatsApp board. Everyone with the WhatsApp permission sees the same cards, so a status, an
@@ -27,10 +27,17 @@ export async function updateWaCardAction(id: number, patch: { status?: string; a
   const p = Patch.safeParse(patch);
   if (!p.success || !Number.isInteger(id)) return { ok: false, message: "Bad request." };
   const values: Record<string, unknown> = {};
-  if (p.data.status) values.status = p.data.status;
   if (p.data.assigned_to !== undefined) values.assigned_to = p.data.assigned_to || null;
-  if (!Object.keys(values).length) return { ok: true };
   const db = await recordsDb();
+  if (p.data.status) {
+    // WA-a: a status set by hand is the person's word; bringing a finished card back puts the AI on hold for it.
+    const { data: before } = await db.from("wa_conversations").select("status, ai_hold").eq("id", id).maybeSingle();
+    const prev = before as { status: Status; ai_hold: boolean } | null;
+    values.status = p.data.status;
+    values.status_by = "person";
+    if (prev) values.ai_hold = holdAfterManual(prev.status, p.data.status, prev.ai_hold);
+  }
+  if (!Object.keys(values).length) return { ok: true };
   const { data, error } = await db.from("wa_conversations").update(values).eq("id", id).select("id");
   if (error) return { ok: false, message: error.message };
   if (!(data as unknown[] | null)?.length) return { ok: false, message: "That card is gone or you may not change it." };
@@ -71,7 +78,7 @@ export async function muteChatAction(chat: string): Promise<ActionResult> {
   const db = await recordsDb();
   const { error } = await db.from("wa_muted_chats").upsert({ chat: name, muted_by: user.id }, { onConflict: "chat", ignoreDuplicates: true });
   if (error) return { ok: false, message: error.message };
-  await db.from("wa_conversations").update({ status: "dismissed", ai_pending: false }).eq("chat", name).in("status", ["open", "in_progress"]);
+  await db.from("wa_conversations").update({ status: "dismissed", status_by: "person", ai_pending: false }).eq("chat", name).in("status", [...BOARD_STATUSES, "quiet"]);
   revalidatePath("/whatsapp");
   revalidatePath("/whatsapp/muted");
   return { ok: true };
