@@ -127,12 +127,14 @@ async function main() {
       const firstIn = list.find((e) => e.id === d.shifts[0].inId);
       const place = firstIn?.place ?? "Unknown";
       const late = minutesLate(toDateTimeLocalET(d.shifts[0].inAt).slice(11, 16), START);
-      if (place === "Office") {
+      // A first clock-in 4+ hours after the start is not a late arrival (a test, or an afternoon shift): not judged.
+      const judged = place === "Office" && late < 240;
+      if (judged) {
         s.officeDays++;
         if (late === 0) s.officeOnTime++;
         else { s.officeLate++; s.lateMin.push(late); if (late >= 10) s.officeLate10++; }
       } else s.elsewhereDays++;
-      dayRows.push([name.get(id) ?? `#${id}`, usDate(d.date), hm(d.shifts[0].inAt), place, place === "Office" ? late : null, place !== "Office" ? "" : late === 0 ? "On time" : "Late", hm(d.shifts.at(-1)!.outAt), hoursDecimal(d.minutes), d.shifts.length, [...new Set(d.shifts.flatMap((x) => x.flags))].join(", ")]);
+      dayRows.push([name.get(id) ?? `#${id}`, usDate(d.date), hm(d.shifts[0].inAt), place, judged ? late : null, place !== "Office" ? "" : !judged ? "Not a normal start" : late === 0 ? "On time" : "Late", hm(d.shifts.at(-1)!.outAt), hoursDecimal(d.minutes), d.shifts.length, [...new Set(d.shifts.flatMap((x) => x.flags))].join(", ")]);
     }
     const w = new Map<string, number>();
     for (const b of weekBlocks(days)) if (b.minutes > 0) { w.set(b.monday, b.minutes); weeksAll.add(b.monday); }
@@ -170,7 +172,7 @@ async function main() {
   sheet("Read me", ["How to read this report"], [
     [`Period: ${usDate(from)} (first day the CRM time clock was used) to ${usDate(today)}, visits up to yesterday. Times are Eastern.`],
     ["Check-ins: one line per person per visit. Since 10/22/2026 each person checks in on their own phone (column Times are = Own); before that the visit's single check-in stands for everyone going."],
-    [`Office punctuality: the first clock-in of the day, when it was made at the office, against the start time set in the CRM (${START}). One minute after it already counts as late; the 10+ column leaves the small delays out. Days whose first clock-in was at a job site or somewhere else are counted apart and not judged.`],
+    [`Office punctuality: the first clock-in of the day, when it was made at the office, against the start time set in the CRM (${START}). One minute after it already counts as late; the 10+ column leaves the small delays out. Days whose first clock-in was at a job site or somewhere else, or 4 hours or more after the start time (a test or an afternoon shift), are counted apart and not judged.`],
     ["Reports: every visit that was attended (checked in or out, or marked Done) owes one Job Report from each person going. On time = filed on the visit's day; Late = filed later; Not submitted = none found. Cancelled and internal visits owe nothing."],
     ["Hours: from clock-in / clock-out, paired the same way as the Time clock screens. Weeks run Monday to Sunday. A shift still waiting for a corrected clock-out counts 0 hours."],
     ["No pay rates or amounts are in this file."],
