@@ -12,7 +12,7 @@ import { createClient } from "@supabase/supabase-js";
 import { toDateTimeLocalET, fromDateTimeLocalET, todayET } from "../src/lib/dates";
 import { statusFor, visitCounts, type RuleReport, type RuleVisit } from "../src/lib/reports/rule";
 import { personDays, weekBlocks } from "../src/lib/time-clock/person-sheet";
-import { minutesLate } from "../src/lib/time-clock/clock";
+import { distanceM, FAR_AWAY_M, minutesLate } from "../src/lib/time-clock/clock";
 import { parseFieldDay } from "../src/lib/field-day/day";
 import { hoursDecimal, type SheetEntry } from "../src/lib/time-clock/timesheet";
 import { projectLabel } from "../src/lib/projects/label";
@@ -142,6 +142,56 @@ async function main() {
     s.weeks = w.size;
   }
 
+  // Check-ins made far from the job: the phone's position at the moment of the check-in against the job address.
+  type GeoEntry = { id: number; employee_id: number; kind: string; at: string; visit_id: number | null; lat: number | null; lng: number | null; accuracy_m: number | null };
+  const geoEntries = await all<GeoEntry>("time_entries", "id, employee_id, kind, at, visit_id, lat, lng, accuracy_m", (q) => q.eq("kind", "visit_in").is("deleted_at", null));
+  const visitIds = [...new Set(geoEntries.map((e) => e.visit_id).filter((x): x is number => x !== null))];
+  type Addr = { street?: string; city?: string; state?: string; zip?: string } | null;
+  const siteOf = new Map<number, { project: string; address: string | null }>();
+  for (let i = 0; i < visitIds.length; i += 200) {
+    const { data, error } = await db.from("visits").select("id, project_id, projects(title, job_address)").in("id", visitIds.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    for (const v of data as unknown as { id: number; project_id: number | null; projects: { title: string | null; job_address: Addr } | null }[]) {
+      const a = v.projects?.job_address;
+      siteOf.set(v.id, { project: v.project_id ? projectLabel(v.projects?.title, v.project_id) : `Visit #${v.id}`, address: (a ? [a.street, a.city, [a.state, a.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "") || null });
+    }
+  }
+  const geocodes = new Map<string, { lat: number; lng: number }>();
+  for (let at = 0; ; at += 1000) {
+    const { data, error } = await db.from("geocodes").select("address, lat, lng").order("address").range(at, at + 999);
+    if (error) throw new Error(error.message);
+    for (const g of data as { address: string; lat: number; lng: number }[]) geocodes.set(g.address, { lat: Number(g.lat), lng: Number(g.lng) });
+    if (data.length < 1000) break;
+  }
+  const tc = parseFieldDay((await db.from("app_settings").select("value").eq("key", "field_day").maybeSingle()).data?.value).time_clock;
+  const office = tc.office_lat !== null && tc.office_lng !== null ? { lat: tc.office_lat, lng: tc.office_lng } : null;
+  const MILE = 1609.344;
+  const miles = (m: number) => Math.round((m / MILE) * 100) / 100;
+  type Far = { n: number; located: number; far: number; mile: number; five: number; atOffice: number; noGps: number; noSite: number; worst: number };
+  const fars = new Map<number, Far>();
+  const farRows: (string | number | null)[][] = [];
+  for (const e of geoEntries) {
+    const f = fars.get(e.employee_id) ?? fars.set(e.employee_id, { n: 0, located: 0, far: 0, mile: 0, five: 0, atOffice: 0, noGps: 0, noSite: 0, worst: 0 }).get(e.employee_id)!;
+    f.n++;
+    const site = e.visit_id ? siteOf.get(e.visit_id) : undefined;
+    const there = site?.address ? geocodes.get(site.address.trim().replace(/\s+/g, " ").toLowerCase()) : undefined;
+    if (e.lat === null || e.lng === null) { f.noGps++; continue; }
+    if (!site || !there) { f.noSite++; continue; }
+    f.located++;
+    const here = { lat: Number(e.lat), lng: Number(e.lng) };
+    // The phone's own uncertainty is given to the person: only the distance beyond it counts.
+    const d = Math.max(0, distanceM(here, there) - (e.accuracy_m ?? 0));
+    if (d <= FAR_AWAY_M) continue;
+    const atOffice = office ? distanceM(here, office) <= 300 : false;
+    f.far++;
+    if (d >= MILE) f.mile++;
+    if (d >= 5 * MILE) f.five++;
+    if (atOffice) f.atOffice++;
+    f.worst = Math.max(f.worst, d);
+    const day = toDateTimeLocalET(e.at).slice(0, 10);
+    farRows.push([name.get(e.employee_id) ?? `#${e.employee_id}`, usDate(day), hm(e.at), site.project, site.address, miles(d), d < MILE ? "1,000 ft to 1 mile" : d < 5 * MILE ? "1 to 5 miles" : "5+ miles", atOffice ? "At the office" : "", e.accuracy_m === null ? null : Math.round(e.accuracy_m * 3.28084), e.visit_id]);
+  }
+
   const wb = new ExcelJS.Workbook();
   const sheet = (title: string, head: string[], rows: (string | number | null)[][], widths: number[]) => {
     const ws = wb.addWorksheet(title, { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }] });
@@ -168,6 +218,10 @@ async function main() {
 
   sheet("Daily clock", ["Employee", "Date", "First clock-in", "Clocked in at", "Minutes late (office)", "Office punctuality", "Last clock-out", "Hours", "Shifts", "Flags"], dayRows.sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [28, 12, 13, 13, 11, 13, 13, 8, 8, 30]);
   sheet("Check-ins and outs", ["Employee", "Date", "Project", "Type", "Visit status", "Scheduled", "On the way", "Checked in", "Checked out", "Hours on site", "Problem", "Times are", "Visit #"], checkRows.sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [28, 12, 44, 16, 12, 11, 11, 11, 11, 9, 20, 9, 9]);
+  sheet("Far check-ins summary", ["Employee", "Job check-ins", "With a position and a located job", "Far from the job (1,000 ft+)", "Far %", "1 mile or more", "5 miles or more", "Made at the office", "Farthest (miles)", "No position from the phone", "Job address not located"],
+    [...fars.entries()].sort((a, b) => b[1].mile - a[1].mile || b[1].far - a[1].far).map(([id, f]) => [name.get(id) ?? `#${id}`, f.n, f.located, f.far, pct(f.far, f.located), f.mile, f.five, f.atOffice, f.far ? miles(f.worst) : null, f.noGps, f.noSite]),
+    [28, 10, 13, 12, 8, 10, 10, 10, 10, 12, 12]).getRow(1).height = 48;
+  sheet("Far check-ins", ["Employee", "Date", "Checked in at", "Project", "Job address", "Miles from the job", "How far", "Where", "Phone accuracy (ft)", "Visit #"], farRows.sort((a, b) => String(a[0]).localeCompare(String(b[0])) || Number(b[5]) - Number(a[5])), [28, 12, 12, 40, 44, 10, 18, 14, 10, 9]);
   sheet("Reports late or missing", ["Employee", "Visit date", "Project", "Status", "Filed on", "Days late", "Visit #", "Report #"], reportRows.sort((a, b) => String(a[0]).localeCompare(String(b[0])) || String(a[3]).localeCompare(String(b[3]))), [28, 12, 44, 14, 12, 9, 9, 9]);
   sheet("Read me", ["How to read this report"], [
     [`Period: ${usDate(from)} (first day the CRM time clock was used) to ${usDate(today)}, visits up to yesterday. Times are Eastern.`],
@@ -175,11 +229,12 @@ async function main() {
     [`Office punctuality: the first clock-in of the day, when it was made at the office, against the start time set in the CRM (${START}). One minute after it already counts as late; the 10+ column leaves the small delays out. Days whose first clock-in was at a job site or somewhere else, or 4 hours or more after the start time (a test or an afternoon shift), are counted apart and not judged.`],
     ["Reports: every visit that was attended (checked in or out, or marked Done) owes one Job Report from each person going. On time = filed on the visit's day; Late = filed later; Not submitted = none found. Cancelled and internal visits owe nothing."],
     ["Hours: from clock-in / clock-out, paired the same way as the Time clock screens. Weeks run Monday to Sunday. A shift still waiting for a corrected clock-out counts 0 hours."],
+    ["Far check-ins: the position of the phone at the moment of a job check-in, against the job address. The phone's own uncertainty is subtracted first, and anything within 1,000 ft counts as being there (the same limit at which the app asks whether to continue). A wrong job address in the CRM also shows as far, so check the address before judging. Check-ins with no position (the phone gave none) are counted apart."],
     ["No pay rates or amounts are in this file."],
   ], [140]);
 
   await wb.xlsx.writeFile(out);
   const t = [...sums.values()].reduce((a, s) => ({ visits: a.visits + s.visits, owed: a.owed + s.owed, missing: a.missing + s.missing, late: a.late + s.late, min: a.min + s.clockMin }), { visits: 0, owed: 0, missing: 0, late: 0, min: 0 });
-  console.log(`start time ${START}; from ${from} to ${today}: ${visits.length} visits, ${people.length} people, person-visits ${t.visits}, reports owed ${t.owed} (late ${t.late}, missing ${t.missing}), clock hours ${hoursDecimal(t.min)}, weeks ${weeks.length}, clocked people ${clocked.length}`);
+  console.log(`far check-ins ${farRows.length} of ${geoEntries.length}; start time ${START}; from ${from} to ${today}: ${visits.length} visits, ${people.length} people, person-visits ${t.visits}, reports owed ${t.owed} (late ${t.late}, missing ${t.missing}), clock hours ${hoursDecimal(t.min)}, weeks ${weeks.length}, clocked people ${clocked.length}`);
 }
 main().catch((e) => { console.error(e); process.exit(1); });
