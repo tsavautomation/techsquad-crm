@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiConfigured, claude, describeError } from "@/lib/ai/claude";
 import { formatDateTime } from "@/lib/dates";
-import { applyReading, fallbackTriage, ignoredByRule, parseTriage, pickConversation, QUIET_MS, THREAD_LIMIT, threadPrompt, threadText, TRIAGE_SYSTEM, US, type IgnoreRule, type Status, type ThreadMessage, type Triage } from "./triage-engine";
+import { applyReading, fallbackTriage, ignoredByRule, nextStatus, parseTriage, pickConversation, QUIET_MS, THREAD_LIMIT, threadPrompt, threadText, TRIAGE_SYSTEM, US, type IgnoreRule, type Status, type ThreadMessage, type Triage } from "./triage-engine";
 
 // F28-b: messages gather on conversations; after a quiet period Claude reads the thread and updates the card.
 // Never throws: when the key is missing or the model fails, the card still shows the latest message's first
@@ -132,6 +132,48 @@ export async function readConversation(db: SupabaseClient, convId: number, depth
   if (conv.project_id) await syncProjectEvent(db, convId).catch(() => undefined);
   if (error) return { ok: false, triage: "fallback", message: error.message };
   return r.ok ? { ok: true, triage: "ai" } : { ok: true, triage: "fallback", message: r.message };
+}
+
+export type Judgement = { id: number; chat: string; before: Status; after: Status; last_message_at: string; newest: number; messages: number; project_id: number | null; triage: Triage };
+
+/**
+ * WA-c re-judge (Fred 2026-12-21, for the cards that were on the board before WA-a): reads one card from scratch,
+ * with no earlier card and no split, and says what its status would become. Calls the AI; writes nothing.
+ */
+export async function judgeFresh(db: SupabaseClient, convId: number): Promise<{ ok: true; judgement: Judgement } | { ok: false; message: string }> {
+  const { data } = await db.from("wa_conversations").select(CONV_COLS).eq("id", convId).maybeSingle();
+  const conv = data as ConvRow | null;
+  if (!conv) return { ok: false, message: "conversation not found" };
+  const thread = await loadThread(db, convId);
+  if (!thread.length) return { ok: false, message: "no messages" };
+  const msgs: ThreadMessage[] = thread.map((m) => ({ at: formatDateTime(m.captured_at), sender: m.sender, body: m.body, out: m.direction === "out" }));
+  const r = await askTriage(conv.chat, msgs, null, await staffNames(db).catch(() => []));
+  if (!r.ok) return r;
+  const after = nextStatus(conv, r.triage.stage, { fresh: true });
+  return { ok: true, judgement: { id: conv.id, chat: conv.chat, before: conv.status, after, last_message_at: conv.last_message_at, newest: thread[thread.length - 1].id, messages: thread.length, project_id: conv.project_id, triage: r.triage } };
+}
+
+/**
+ * Writes a judgement made by judgeFresh, unless the card changed since (a new message, or a person moved it): "skipped".
+ * A write the database refused is not a skip: it comes back as `{ error }`.
+ */
+export async function applyJudgement(db: SupabaseClient, j: Judgement): Promise<"applied" | "skipped" | { error: string }> {
+  const { continues_previous: _cp, stage, ...fields } = j.triage;
+  void _cp;
+  const change = j.after !== j.before ? { status: j.after, status_by: "ai" } : {};
+  const { data, error } = await db
+    .from("wa_conversations")
+    .update({ ...fields, ...change, ai_at: new Date().toISOString(), read_through: j.newest, triage: "ai", triage_error: null })
+    .eq("id", j.id)
+    .eq("status", j.before)
+    .eq("ai_pending", false)
+    .eq("last_message_at", j.last_message_at)
+    .select("id");
+  if (error) return { error: error.message };
+  if (!(data as unknown[] | null)?.length) return "skipped";
+  await db.from("automation_runs").insert({ automation_id: TRIAGE_AUTOMATION_ID, table_name: "wa_conversations", record_id: j.id, event: "ai_rejudge", status: "done", detail: { stage, before: j.before, status: j.after, category: fields.category, priority: fields.priority, messages: j.messages } });
+  if (j.project_id) await syncProjectEvent(db, j.id).catch(() => undefined);
+  return "applied";
 }
 
 /** Reads every conversation that has been quiet for QUIET_MS (the ingest's delayed step and the 5-minute cron). */
