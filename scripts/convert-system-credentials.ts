@@ -80,12 +80,18 @@ async function convert(text: string): Promise<{ items: ConvertedItem[]; stats: C
   return { items, stats, tokens };
 }
 
+/** Lines that the AI review once appended ("From Job Report of ...") are old text here: "report" stays for rows the review adds itself. */
+const sourceOf = (i: ConvertedItem) => (i.source === "report" ? { source: "text" as const, source_note: i.source_note ? `Job Report of ${i.source_note}` : null } : { source: i.source, source_note: i.source_note });
+
 async function main() {
   const have = await converted();
   if (APPLY && !have) throw new Error("project_system_items is not in the database yet: apply the migration first");
   let rows = (await projects()).filter((r) => (isEncrypted(r.system_credentials) ? decrypt(r.system_credentials) : r.system_credentials).trim());
   const skipped = rows.filter((r) => have?.has(r.id) && !REDO).length;
   rows = rows.filter((r) => REDO || !have?.has(r.id));
+  // --shard 2/6: one of six runs side by side, each taking the projects whose number falls to it.
+  const shard = arg("--shard")?.split("/").map(Number);
+  if (shard?.length === 2 && shard[1] > 0) rows = rows.filter((r) => r.id % shard[1] === shard[0] % shard[1]);
   if (LIMIT) rows = rows.slice(0, LIMIT);
   console.log(`${APPLY ? "APPLY" : "DRY RUN (nothing is written)"}: ${rows.length} projects to convert, ${skipped} already converted and left alone, model ${FACTS_MODEL}`);
 
@@ -109,7 +115,7 @@ async function main() {
         }
         const { data: last } = await db.from("project_system_items").select("position").eq("project_id", r.id).order("position", { ascending: false }).limit(1);
         const start = ((last ?? []) as { position: number }[])[0]?.position ?? 0;
-        const payload = items.map((i, k) => ({ project_id: r.id, category: i.category, brand: i.brand, label: i.label, address: i.address, port: i.port, username: i.username, secret: i.secret ? encrypt(i.secret) : null, notes: i.notes ? encrypt(i.notes) : null, source: i.source, source_note: i.source_note, position: start + k + 1 }));
+        const payload = items.map((i, k) => ({ project_id: r.id, category: i.category, brand: i.brand, label: i.label, address: i.address, port: i.port, username: i.username, secret: i.secret ? encrypt(i.secret) : null, notes: i.notes ? encrypt(i.notes) : null, ...sourceOf(i), position: start + k + 1 }));
         for (let at = 0; at < payload.length; at += 200) {
           const { error } = await db.from("project_system_items").insert(payload.slice(at, at + 200));
           if (error) throw new Error(`insert: ${error.message}`);
