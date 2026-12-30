@@ -773,7 +773,8 @@ export const projects: TableDef = {
       },
       "heading": "SYSTEMS AND PASSWORDS",
       // OV-a (Fred 2026-12-01): the OvrC notes and the AI review append to this field, so 1 000 was too small.
-      "maxLength": 10000,
+      // DB-a (Fred 2026-12-29): the job spreadsheets of O:\DATA BASE are appended too; the longest job needs about 13 500.
+      "maxLength": 20000,
       "sensitive": true,
       // F17-c (Fred 2026-10-05): technicians look these up in the field, so no mask on screen.
       shownInClear: true
