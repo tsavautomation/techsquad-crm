@@ -1,0 +1,178 @@
+/**
+ * Employee activity report (Fred 2026-12-30): check-ins and check-outs, Job Reports not submitted,
+ * weekly work hours, per person, since the first day the time clock was used. Read-only.
+ *
+ *   npx tsx --conditions=react-server --env-file=.env.local scripts/employee-activity-report.ts <out.xlsx> [--from 2026-10-04]
+ *
+ * Uses the CRM's own engines (Visit = Report rule, timesheet), so the numbers match the screens.
+ * The rule's start date is ignored on purpose: every attended visit since --from is counted.
+ */
+import ExcelJS from "exceljs";
+import { createClient } from "@supabase/supabase-js";
+import { toDateTimeLocalET, fromDateTimeLocalET, todayET } from "../src/lib/dates";
+import { statusFor, visitCounts, type RuleReport, type RuleVisit } from "../src/lib/reports/rule";
+import { personDays, weekBlocks } from "../src/lib/time-clock/person-sheet";
+import { hoursDecimal, type SheetEntry } from "../src/lib/time-clock/timesheet";
+import { projectLabel } from "../src/lib/projects/label";
+
+const out = process.argv[2];
+if (!out?.endsWith(".xlsx")) throw new Error("give the .xlsx file to write");
+const fromArg = process.argv.indexOf("--from");
+const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+
+// PostgREST returns at most 1000 rows: page everything.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function all<T>(table: string, cols: string, f: (q: any) => any = (q) => q): Promise<T[]> {
+  const rows: T[] = [];
+  for (let at = 0; ; at += 1000) {
+    const { data, error } = await f(db.from(table).select(cols)).order("id").range(at, at + 999);
+    if (error) throw new Error(`${table}: ${error.message}`);
+    rows.push(...(data as T[]));
+    if (data.length < 1000) return rows;
+  }
+}
+
+type Visit = { id: number; project_id: number | null; kind: string | null; status: string | null; starts_at: string; technician_id: number | null; checked_in_at: string | null; checked_out_at: string | null; auto_closed_at: string | null; service_type: string | null; visits_team: { target_id: number }[]; projects: { title: string | null } | null };
+type Attendance = { visit_id: number; employee_id: number; on_way_at: string | null; checked_in_at: string | null; checked_out_at: string | null; auto_closed_at: string | null };
+type Entry = SheetEntry & { employee_id: number };
+
+const et = (iso: string | null) => (iso ? toDateTimeLocalET(iso) : null);
+const hm = (iso: string | null) => {
+  const l = et(iso);
+  if (!l) return "";
+  const [h, m] = l.slice(11, 16).split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+const usDate = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}/${d.slice(0, 4)}`;
+const mins = (a: string | null, b: string | null) => (a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 60000) : null);
+
+async function main() {
+  const today = todayET();
+  const first = (await db.from("time_entries").select("at").is("deleted_at", null).order("at").limit(1)).data?.[0]?.at as string | undefined;
+  const from = fromArg > 0 ? process.argv[fromArg + 1] : first ? toDateTimeLocalET(first).slice(0, 10) : today;
+  const fromIso = fromDateTimeLocalET(`${from}T00:00`);
+
+  const employees = await all<{ id: number; title: string | null; status: string | null; must_clock_in: boolean; clock_group: string | null }>("employees", "id, title, status, must_clock_in, clock_group", (q) => q.is("deleted_at", null));
+  const name = new Map(employees.map((e) => [e.id, e.title ?? `#${e.id}`]));
+  const visits = await all<Visit>("visits", "id, project_id, kind, status, starts_at, technician_id, checked_in_at, checked_out_at, auto_closed_at, service_type, visits_team(target_id), projects(title)", (q) =>
+    q.gte("starts_at", fromIso).lt("starts_at", fromDateTimeLocalET(`${today}T00:00`)).is("deleted_at", null).is("archived_at", null));
+  const attendance = await all<Attendance>("visit_attendance", "id, visit_id, employee_id, on_way_at, checked_in_at, checked_out_at, auto_closed_at", (q) => q.gte("created_at", fromIso));
+  const reportsRaw = await all<{ id: number; visit_id: number | null; project_id: number | null; date: string | null; created_at: string; team: { target_id: number }[] }>(
+    "job_reports", "id, visit_id, project_id, date, created_at, team:job_reports_team(target_id)", (q) => q.or(`date.gte.${from},created_at.gte.${fromIso}`).is("deleted_at", null));
+  const reports: RuleReport[] = reportsRaw.map((r) => ({ id: r.id, visit_id: r.visit_id, project_id: r.project_id, date: r.date, created_at: r.created_at, team: r.team.map((t) => t.target_id) }));
+  const entries = await all<Entry>("time_entries", "id, employee_id, kind, at, note, reviewed_at, auto_closed, needs_adjustment, project_id, manager_note", (q) => q.is("deleted_at", null));
+
+  const att = new Map(attendance.map((a) => [`${a.visit_id}:${a.employee_id}`, a]));
+  const reportsByKey = new Map<string, RuleReport[]>();
+  for (const r of reports) {
+    for (const k of [r.visit_id ? `v${r.visit_id}` : null, r.project_id && r.date ? `p${r.project_id}:${r.date}` : null]) if (k) reportsByKey.set(k, [...(reportsByKey.get(k) ?? []), r]);
+  }
+
+  type Sum = { visits: number; checkIns: number; noCheckOut: number; autoClosed: number; onSiteMin: number; lateArrivals: number; vsPlan: number[]; timed: number; owed: number; onTime: number; late: number; missing: number; daysWorked: number; clockMin: number; weeks: number; openShifts: number };
+  const sums = new Map<number, Sum>();
+  const sum = (id: number) => sums.get(id) ?? sums.set(id, { visits: 0, checkIns: 0, noCheckOut: 0, autoClosed: 0, onSiteMin: 0, lateArrivals: 0, vsPlan: [], timed: 0, owed: 0, onTime: 0, late: 0, missing: 0, daysWorked: 0, clockMin: 0, weeks: 0, openShifts: 0 }).get(id)!;
+
+  const checkRows: (string | number | null)[][] = [];
+  const reportRows: (string | number | null)[][] = [];
+  for (const v of visits.sort((a, b) => a.starts_at.localeCompare(b.starts_at))) {
+    const date = toDateTimeLocalET(v.starts_at).slice(0, 10);
+    const people = [...new Set([v.technician_id, ...v.visits_team.map((t) => t.target_id)].filter((x): x is number => x !== null))];
+    const project = v.project_id ? projectLabel(v.projects?.title, v.project_id) : `Visit #${v.id}`;
+    const rule: RuleVisit = { id: v.id, project_id: v.project_id, project, date, people, cancelled: v.status === "Cancelled" || v.kind === "Internal", attended: Boolean(v.checked_in_at || v.checked_out_at || v.status === "Done") };
+    if (rule.cancelled) continue;
+    for (const p of people) {
+      const a = att.get(`${v.id}:${p}`);
+      // Per-person check-ins exist since 2026-10-22; before that the visit's own times stand for everyone going.
+      const cin = a ? a.checked_in_at : v.checked_in_at;
+      const cout = a ? a.checked_out_at : v.checked_out_at;
+      const auto = a ? a.auto_closed_at : v.auto_closed_at;
+      const s = sum(p);
+      s.visits++;
+      const onSite = mins(cin, cout);
+      const vsPlan = mins(v.starts_at, cin);
+      if (cin) s.checkIns++;
+      if (cin && !cout) s.noCheckOut++;
+      if (auto) s.autoClosed++;
+      if (onSite && onSite > 0) s.onSiteMin += onSite;
+      if (vsPlan !== null) {
+        s.timed++;
+        s.vsPlan.push(vsPlan);
+        if (vsPlan > 15) s.lateArrivals++;
+      }
+      checkRows.push([name.get(p) ?? `#${p}`, usDate(date), project, v.service_type ?? v.kind ?? "", v.status ?? "", hm(v.starts_at), a ? hm(a.on_way_at) : "", hm(cin), hm(cout), onSite !== null && onSite >= 0 ? hoursDecimal(onSite) : null, vsPlan, !cin ? "No check-in" : !cout ? "No check-out" : auto ? "Closed by the system" : "", a ? "Own" : "Visit's", v.id]);
+    }
+    if (!visitCounts(rule, null)) continue;
+    const mine = [...new Set([...(reportsByKey.get(`v${v.id}`) ?? []), ...(v.project_id ? reportsByKey.get(`p${v.project_id}:${date}`) ?? [] : [])])];
+    for (const st of statusFor(rule, mine)) {
+      const s = sum(st.employee_id);
+      s.owed++;
+      if (st.status === "on_time") s.onTime++;
+      else if (st.status === "late") s.late++;
+      else s.missing++;
+      if (st.status !== "on_time") reportRows.push([name.get(st.employee_id) ?? `#${st.employee_id}`, usDate(date), project, st.status === "missing" ? "Not submitted" : "Late", st.filed_on ? usDate(st.filed_on) : "", st.filed_on ? Math.round((Date.parse(st.filed_on) - Date.parse(date)) / 86400000) : null, v.id, st.report_id]);
+    }
+  }
+
+  // Hours from the time clock, with the CRM's own shift pairing; weeks run Monday to Sunday.
+  const byEmp = Map.groupBy(entries, (e) => e.employee_id);
+  const weeksAll = new Set<string>();
+  const weekly = new Map<number, Map<string, number>>();
+  const dayRows: (string | number | null)[][] = [];
+  for (const [id, list] of byEmp) {
+    const days = personDays(list, from, today);
+    const s = sum(id);
+    for (const d of days) {
+      if (!d.shifts.length) continue;
+      s.daysWorked++;
+      s.clockMin += d.minutes;
+      const open = d.shifts.filter((x) => !x.outAt).length;
+      s.openShifts += open;
+      dayRows.push([name.get(id) ?? `#${id}`, usDate(d.date), hm(d.shifts[0].inAt), hm(d.shifts.at(-1)!.outAt), hoursDecimal(d.minutes), d.shifts.length, [...new Set(d.shifts.flatMap((x) => x.flags))].join(", ")]);
+    }
+    const w = new Map<string, number>();
+    for (const b of weekBlocks(days)) if (b.minutes > 0) { w.set(b.monday, b.minutes); weeksAll.add(b.monday); }
+    weekly.set(id, w);
+    s.weeks = w.size;
+  }
+
+  const wb = new ExcelJS.Workbook();
+  const sheet = (title: string, head: string[], rows: (string | number | null)[][], widths: number[]) => {
+    const ws = wb.addWorksheet(title, { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }] });
+    ws.addRow(head).eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF13294B" } }; c.alignment = { wrapText: true, vertical: "middle" }; });
+    rows.forEach((r) => ws.addRow(r));
+    widths.forEach((w, i) => (ws.getColumn(i + 1).width = w));
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: head.length } };
+    return ws;
+  };
+  const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : null);
+  const people = [...sums.keys()].sort((a, b) => (name.get(a) ?? "").localeCompare(name.get(b) ?? ""));
+  const median = (a: number[]) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : null);
+
+  const sm = sheet("Summary", ["Employee", "Visits scheduled", "Checked in", "Check-in %", "No check-out", "Closed by the system", "Hours on site", "Checked in 15+ min after scheduled", "Typical minutes after scheduled (median)", "Reports owed", "On time", "Late", "Not submitted", "Reports on time %", "Days clocked in", "Clock hours", "Weeks worked", "Average hours per week", "Shifts never clocked out"],
+    people.map((id) => { const s = sums.get(id)!; return [name.get(id) ?? `#${id}`, s.visits, s.checkIns, pct(s.checkIns, s.visits), s.noCheckOut, s.autoClosed, hoursDecimal(s.onSiteMin), s.lateArrivals, median(s.vsPlan), s.owed, s.onTime, s.late, s.missing, pct(s.onTime, s.owed), s.daysWorked, hoursDecimal(s.clockMin), s.weeks, s.weeks ? Math.round((s.clockMin / 60 / s.weeks) * 10) / 10 : null, s.openShifts]; }),
+    [28, 10, 10, 10, 10, 10, 10, 12, 12, 10, 9, 9, 11, 11, 10, 10, 9, 11, 11]);
+  sm.getRow(1).height = 48;
+
+  const weeks = [...weeksAll].sort();
+  const clocked = people.filter((id) => weekly.get(id)?.size);
+  sheet("Weekly hours", ["Employee", ...weeks.map((w) => `Week of ${usDate(w)}`), "Total"],
+    clocked.map((id) => { const w = weekly.get(id)!; return [name.get(id) ?? `#${id}`, ...weeks.map((k) => (w.has(k) ? hoursDecimal(w.get(k)!) : null)), hoursDecimal([...w.values()].reduce((a, b) => a + b, 0))]; }),
+    [28, ...weeks.map(() => 11), 10]).getRow(1).height = 32;
+
+  sheet("Daily clock", ["Employee", "Date", "First clock-in", "Last clock-out", "Hours", "Shifts", "Flags"], dayRows.sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [28, 12, 13, 13, 8, 8, 30]);
+  sheet("Check-ins and outs", ["Employee", "Date", "Project", "Type", "Visit status", "Scheduled", "On the way", "Checked in", "Checked out", "Hours on site", "Minutes after scheduled", "Problem", "Times are", "Visit #"], checkRows.sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [28, 12, 44, 16, 12, 11, 11, 11, 11, 9, 11, 20, 9, 9]);
+  sheet("Reports late or missing", ["Employee", "Visit date", "Project", "Status", "Filed on", "Days late", "Visit #", "Report #"], reportRows.sort((a, b) => String(a[0]).localeCompare(String(b[0])) || String(a[3]).localeCompare(String(b[3]))), [28, 12, 44, 14, 12, 9, 9, 9]);
+  sheet("Read me", ["How to read this report"], [
+    [`Period: ${usDate(from)} (first day the CRM time clock was used) to ${usDate(today)}, visits up to yesterday. Times are Eastern.`],
+    ["Check-ins: one line per person per visit. Since 10/22/2026 each person checks in on their own phone (column Times are = Own); before that the visit's single check-in stands for everyone going."],
+    ["Minutes after scheduled: check-in time minus the visit's scheduled start. Negative = early. Many visits are scheduled as a slot in the day, not an exact appointment, and arrival windows are ignored, so read it as a guide and not as proof of lateness."],
+    ["Reports: every visit that was attended (checked in or out, or marked Done) owes one Job Report from each person going. On time = filed on the visit's day; Late = filed later; Not submitted = none found. Cancelled and internal visits owe nothing."],
+    ["Hours: from clock-in / clock-out, paired the same way as the Time clock screens. Weeks run Monday to Sunday. A shift still waiting for a corrected clock-out counts 0 hours."],
+    ["No pay rates or amounts are in this file."],
+  ], [140]);
+
+  await wb.xlsx.writeFile(out);
+  const t = [...sums.values()].reduce((a, s) => ({ visits: a.visits + s.visits, owed: a.owed + s.owed, missing: a.missing + s.missing, late: a.late + s.late, min: a.min + s.clockMin }), { visits: 0, owed: 0, missing: 0, late: 0, min: 0 });
+  console.log(`from ${from} to ${today}: ${visits.length} visits, ${people.length} people, person-visits ${t.visits}, reports owed ${t.owed} (late ${t.late}, missing ${t.missing}), clock hours ${hoursDecimal(t.min)}, weeks ${weeks.length}, clocked people ${clocked.length}`);
+}
+main().catch((e) => { console.error(e); process.exit(1); });
