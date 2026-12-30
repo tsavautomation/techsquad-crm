@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { Clock } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { formatDate, nowMs, toDateTimeLocalET } from "@/lib/dates";
 import { formatMinutes } from "@/lib/field-day/day";
 import { projectHours, type HoursVisit } from "@/lib/hours/engine";
@@ -72,7 +74,9 @@ export async function ProjectHours({ projectId, user }: { projectId: number; use
   return (
     <section id="hours" className="mb-4 scroll-mt-20 rounded-2xl border bg-card px-4 py-3 shadow-card">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold tracking-tight">{tr("Visits and hours on this job")}</h2>
+        <SectionTitle icon={Clock} tone="blue">
+          {tr("Visits and hours on this job")}
+        </SectionTitle>
         {h.open && <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs font-medium text-warn-fg">{tr("On site now")}</span>}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

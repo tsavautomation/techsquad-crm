@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
+import { SectionTitle, type Tone } from "@/components/ui/section-tone";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { recordsDb } from "@/lib/records/data";
 import { getTable } from "@/registry";
@@ -36,13 +37,14 @@ export async function MaintenancePlan({ projectId, user }: { projectId: number; 
   }
   const included = p.maintenance_visits_included;
   const remaining = included === null ? null : Math.max(0, included - used.length);
-  const tone = p.maintenance_status === "Active" ? "text-ok-fg" : p.maintenance_status === "Expired" ? "text-bad-fg" : "text-warn-fg";
+  // The tile keeps the plan's state: green while Active, red once Expired, amber otherwise.
+  const tone: Tone = p.maintenance_status === "Active" ? "green" : p.maintenance_status === "Expired" ? "red" : "amber";
 
   return (
     <section id="maintenance-plan" className="mb-3.5 scroll-mt-20 rounded-2xl border bg-card px-[18px] py-4 shadow-card">
-      <h2 className="mb-1 flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-        <ShieldCheck className={`size-4 ${tone}`} aria-hidden /> {tr("Maintenance plan")}
-      </h2>
+      <SectionTitle icon={ShieldCheck} tone={tone} className="mb-1">
+        {tr("Maintenance plan")}
+      </SectionTitle>
       <p className="mb-2 text-[13px] text-text-2">
         {[p.maintenance_type ? tr(p.maintenance_type) : null, p.maintenance_status ? tr(p.maintenance_status) : null, p.maintenance_purchase_date ? `${tr("Started")} ${formatDate(p.maintenance_purchase_date)}` : null, p.maintenance_expires_on ? `${tr("Expires")} ${formatDate(p.maintenance_expires_on)}` : null].filter(Boolean).join(" · ")}
       </p>

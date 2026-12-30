@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ListChecks, Plus } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { formatDate } from "@/lib/dates";
 import { recordsDb } from "@/lib/records/data";
 import { getTable } from "@/registry";
@@ -29,9 +30,9 @@ export async function PunchListPanel({ projectId, user }: { projectId: number; u
   return (
     <section id="punch-list" className="mb-3.5 scroll-mt-20 rounded-2xl border bg-card px-[18px] py-4 shadow-card">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-          <ListChecks className="size-4" aria-hidden /> {tr("Punch List")} <span className="font-normal text-muted-foreground">({rows.length})</span>
-        </h2>
+        <SectionTitle icon={ListChecks} tone="coral">
+          {tr("Punch List")} <span className="font-normal text-muted-foreground">({rows.length})</span>
+        </SectionTitle>
         <div className="flex items-center gap-3 text-[13px]">
           <Link href={allHref} className="text-text-2 underline underline-offset-2">
             {tr("See all")}

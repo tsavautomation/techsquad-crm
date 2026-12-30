@@ -58,6 +58,8 @@ import { PortalPanel } from "@/components/project/portal-panel";
 import { loadPortalPanel } from "@/lib/portal/staff-data";
 import { loadTimeline } from "@/lib/records/timeline";
 import { RevealLog } from "@/components/records/reveal-log";
+import { SystemDetails } from "@/components/project/system-details";
+import { FieldHeading, sectionStyle } from "@/components/ui/section-tone";
 import { FinanceCard } from "@/components/project/finance-card";
 import { MaterialsCard } from "@/components/project/materials-card";
 import { PaymentStatusBadge } from "@/components/finance/payment-status-badge";
@@ -103,6 +105,11 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
   let carry: string | undefined;
   for (const f of t.fields) {
     if (!visible.has(f.name) || (t.parent && f.name === t.parent.field)) continue;
+    // SD-a: a project's System Credentials are the cards under the fields (SystemDetails), not a field here.
+    if (t.name === "projects" && f.name === "system_credentials") {
+      carry ??= f.heading;
+      continue;
+    }
     if ((f.formHidden && isBlank(values[f.name])) || (f.requires && !user.isSysadmin && !perms.has(f.requires))) {
       carry ??= f.heading;
       continue;
@@ -145,6 +152,21 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
   // Phones: one column — header, workflow, add-on cards, toolbar, fields, sections (flex `order`).
   // Wide screens (xl): toolbar and fields on the left; workflow, cards and sections stacked on the right.
   // The column wrappers are `contents` on phones, so every block is ordered by the outer flex column.
+  const toolbar = (
+    <RecordToolbar
+      table={t.name}
+      id={recordId}
+      listHref={tableHref(t)}
+      locked={locked}
+      archived={Boolean(row.archived_at)}
+      can={{
+        submit: Boolean(t.submit?.showButton) && canModify,
+        lock: canLockAction(perms, t, "lock_unlock", getTable),
+        archive: canDo(perms, t, "archive", getTable),
+        delete: canDo(perms, t, "delete", getTable) && (!locked || canLockAction(perms, t, "delete_locked", getTable)),
+      }}
+    />
+  );
   return (
     <div className="mx-auto max-w-[1600px]">
       <BackLink fallback={tableHref(t)} label={t.label} />
@@ -169,6 +191,7 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
         )}
       </div>
 
+      <div className="hidden xl:block">{toolbar}</div>
       <div className="flex flex-col xl:grid xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:items-start xl:gap-6">
       <div className="contents xl:col-start-2 xl:row-start-1 xl:block">
       {workflow && <WorkflowPanel table={t.name} id={recordId} data={workflow as WorkflowPanelData} />}
@@ -203,31 +226,31 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
       {t.detailAddon === "product" && <StockLevels productId={recordId} user={user} />}
       <div className="order-3 mt-6 flex flex-col gap-3 xl:mt-0">
         {messages && (messages.templates.length > 0 || messages.canLog) && (
-          <Section id="message" title={client === "projects" ? tr("Contact the client") : tr("Contact")} open>
+          <Section id="message" {...sectionStyle("message")} title={client === "projects" ? tr("Contact the client") : tr("Contact")} open>
             <MessagePanel data={messages} projectId={client === "projects" ? recordId : null} />
           </Section>
         )}
         {portal && (portal.canEdit || portal.access.length > 0) && (
-          <Section id="portal" title={tr("Customer portal")} count={portal.access.length} open={portal.access.length > 0}>
+          <Section id="portal" {...sectionStyle("portal")} title={tr("Customer portal")} count={portal.access.length} open={portal.access.length > 0}>
             <PortalPanel projectId={recordId} data={portal} />
           </Section>
         )}
         {timeline && (
-          <Section id="timeline" title={tr("Timeline")} count={timeline.length} open={timeline.length > 0}>
+          <Section id="timeline" {...sectionStyle("timeline")} title={tr("Timeline")} count={timeline.length} open={timeline.length > 0}>
             <Timeline items={timeline} canEdit={client === "projects" && canModify} />
           </Section>
         )}
         {subLists.filter((s) => s.table.name !== "project_requests").map((s) => (
-          <Section key={s.table.name} title={s.table.label} count={s.rows.length} open>
+          <Section key={s.table.name} {...sectionStyle("sublist")} title={s.table.label} count={s.rows.length} open>
             <SubListTable list={s} baseHref={recordHref(t, recordId)} />
           </Section>
         ))}
         {related.length > 0 && (
-          <Section title={tr("Related records")} count={related.reduce((n, r) => n + r.count, 0)} open>
+          <Section title={tr("Related records")} {...sectionStyle("related")} count={related.reduce((n, r) => n + r.count, 0)} open>
             <RelatedList items={related} />
           </Section>
         )}
-        <Section id="checklist" title={tr("Checklist")} count={checklist.filter((c) => !c.completed_at).length} open={checklist.some((c) => !c.completed_at)}>
+        <Section id="checklist" {...sectionStyle("checklist")} title={tr("Checklist")} count={checklist.filter((c) => !c.completed_at).length} open={checklist.some((c) => !c.completed_at)}>
           <ChecklistPanel
             table={t.name}
             id={recordId}
@@ -237,7 +260,7 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
         </Section>
         <OpenFromLink />
         {may.activity_history_view && (
-          <Section id="notes" title={tr("Notes")} count={notes.length}>
+          <Section id="notes" {...sectionStyle("notes")} title={tr("Notes")} count={notes.length}>
             <NotesPanel
               table={t.name}
               id={recordId}
@@ -249,12 +272,12 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
           </Section>
         )}
         {may.files_view_files_pod && (
-          <Section title={tr("Files")} count={podFiles.length}>
+          <Section title={tr("Files")} {...sectionStyle("files")} count={podFiles.length}>
             <FilesPod table={t.name} id={recordId} files={podFiles} canAdd={may.files_add_new} canRemove={may.files_allow_delete} />
           </Section>
         )}
         {may.audit_log && (
-          <Section title={tr("History")} count={history.length}>
+          <Section title={tr("History")} {...sectionStyle("history")} count={history.length}>
             <HistoryList table={t} entries={history} recordId={recordId} canUndo={canEdit} />
           </Section>
         )}
@@ -263,24 +286,13 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
 
       <div className="contents xl:col-start-1 xl:row-start-1 xl:block">
       <div className="order-2">
-      <RecordToolbar
-        table={t.name}
-        id={recordId}
-        listHref={tableHref(t)}
-        locked={locked}
-        archived={Boolean(row.archived_at)}
-        can={{
-          submit: Boolean(t.submit?.showButton) && canModify,
-          lock: canLockAction(perms, t, "lock_unlock", getTable),
-          archive: canDo(perms, t, "archive", getTable),
-          delete: canDo(perms, t, "delete", getTable) && (!locked || canLockAction(perms, t, "delete_locked", getTable)),
-        }}
-      />
+      {/* Phones: the toolbar sits above the fields. Wide screens: above both columns, so the two columns start level (Fred 2026-12-29). */}
+      <div className="xl:hidden">{toolbar}</div>
 
       <dl className="divide-y overflow-hidden rounded-2xl border bg-card shadow-card xl:grid xl:grid-cols-2 xl:divide-y-0">
         {fields.map((f) => (
           <Fragment key={f.name}>
-            {f.heading && <h2 className="bg-muted/40 px-4 py-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase xl:col-span-2 xl:border-b">{f.heading}</h2>}
+            {f.heading && <FieldHeading>{f.heading}</FieldHeading>}
             <div className={cn("grid gap-1 px-4 py-3 sm:grid-cols-3 sm:gap-4 xl:border-b", WIDE_TYPES.has(f.type) && "xl:col-span-2")}>
               <dt className="text-sm text-muted-foreground">{f.label}</dt>
               <dd className="min-w-0 text-sm break-words sm:col-span-2">
@@ -290,6 +302,8 @@ export default async function RecordPage(props: PageProps<"/[module]/[tab]/[id]"
           </Fragment>
         ))}
       </dl>
+      {/* SD-a: System Credentials and Details, one card per system, right under the fields. */}
+      {t.name === "projects" && <SystemDetails projectId={recordId} user={user} legacyText={typeof values.system_credentials === "string" ? values.system_credentials : null} />}
       {/* PU-a: the materials pick list, under the fields (left column). */}
       {t.detailAddon === "project" && <MaterialsCard projectId={recordId} user={user} />}
       {/* Fred 2026-12-01: the AI notes, equipment, requests and finance read under the fields, with the materials. */}

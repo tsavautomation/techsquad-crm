@@ -4,6 +4,8 @@ import { requireClient } from "@/lib/portal/session";
 import { myProject } from "@/lib/portal/data";
 import { recordsDb } from "@/lib/records/data";
 import { Empty, Pill, PortalCard } from "@/components/portal/shell";
+import { SystemDetailsCards } from "@/components/project/system-details-cards";
+import { loadSystemItems } from "@/lib/systems/data";
 import { getT } from "@/i18n/server";
 
 /** Passwords: the systems installed and their credentials, in clear (the customer is signed in; Fred 2026-10-10). */
@@ -11,8 +13,10 @@ export default async function PasswordsPage({ params }: PageProps<"/portal/p/[id
   await requireClient();
   const { id } = await params;
   const t = await getT();
-  const p = await myProject(await recordsDb(), Number(id));
+  const db = await recordsDb();
+  const p = await myProject(db, Number(id));
   if (!p) notFound();
+  const items = (await loadSystemItems(db, p.id)) ?? [];
   const lines = (p.system_credentials ?? "").split(/\r?\n/).filter((l) => l.trim());
 
   return (
@@ -23,7 +27,10 @@ export default async function PasswordsPage({ params }: PageProps<"/portal/p/[id
         </PortalCard>
       )}
       <PortalCard title={t("Logins and passwords")}>
-        {lines.length === 0 ? (
+        {items.length > 0 ? (
+          // SD-a: the same cards the technicians see, read-only.
+          <SystemDetailsCards projectId={p.id} items={items} canEdit={false} />
+        ) : lines.length === 0 ? (
           <Empty>{t("No credentials on file. Ask our office if you need them.")}</Empty>
         ) : (
           <div className="flex items-start gap-3">

@@ -4706,6 +4706,99 @@ export type Database = {
           },
         ]
       }
+      project_system_items: {
+        Row: {
+          address: string | null
+          brand: string | null
+          category: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          id: number
+          label: string
+          notes: string | null
+          port: string | null
+          position: number
+          project_id: number
+          secret: string | null
+          source: string
+          source_note: string | null
+          updated_at: string
+          updated_by: string | null
+          username: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          brand?: string | null
+          category: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: number
+          label: string
+          notes?: string | null
+          port?: string | null
+          position?: number
+          project_id: number
+          secret?: string | null
+          source?: string
+          source_note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          username?: string | null
+        }
+        Update: {
+          address?: string | null
+          brand?: string | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          id?: number
+          label?: string
+          notes?: string | null
+          port?: string | null
+          position?: number
+          project_id?: number
+          secret?: string | null
+          source?: string
+          source_note?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          username?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_system_items_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_system_items_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "portal_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_system_items_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_system_items_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           apartment_or_unit: string | null

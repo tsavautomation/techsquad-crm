@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ChevronRight, Pencil, Plus } from "lucide-react";
+import { ChevronRight, Pencil, Plus, type LucideIcon } from "lucide-react";
+import { SectionIcon, type Tone } from "@/components/ui/section-tone";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import type { HistoryEntry, Related, SubList } from "@/lib/records/extras";
 import { listFields } from "@/lib/records/data";
@@ -12,14 +13,25 @@ import { localizeTable } from "@/i18n/registry";
 import type { T } from "@/i18n/core";
 
 /** Collapsible section used under a record (WebAuthor showed these as accordions). */
-export function Section({ id, title, count, open, children }: { id?: string; title: string; count?: number; open?: boolean; children: React.ReactNode }) {
+export function Section({ id, title, count, open, icon, tone, children }: { id?: string; title: string; count?: number; open?: boolean; icon?: LucideIcon; tone?: Tone; children: React.ReactNode }) {
+  const label = (
+    <span>
+      {title}
+      {count !== undefined && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{count}</span>}
+    </span>
+  );
+  const styled = icon && tone;
   return (
     <details id={id} open={open} className="group scroll-mt-20 rounded-2xl border bg-card shadow-card">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
-        <span>
-          {title}
-          {count !== undefined && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{count}</span>}
-        </span>
+      <summary data-tone={styled ? tone : undefined} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        {styled ? (
+          <span className="flex min-w-0 items-center gap-2">
+            <SectionIcon icon={icon} tone={tone} />
+            {label}
+          </span>
+        ) : (
+          label
+        )}
         <ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
       </summary>
       <div className="border-t p-4">{children}</div>

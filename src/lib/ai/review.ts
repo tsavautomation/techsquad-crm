@@ -7,6 +7,8 @@ import { loadFieldDay, resolveScheduler } from "@/lib/field-day/return-card";
 import { buildTitle } from "@/lib/records/title";
 import { realityCheckForReport } from "@/lib/reports/reality-run";
 import { adminDb, hasAdminKey } from "@/lib/supabase/admin";
+import { insertSystemItems } from "@/lib/systems/data";
+import { parseCredentialLine, type ItemFields } from "@/lib/systems/engine";
 import { getTable } from "@/registry";
 import { recordHref } from "@/registry/routes";
 import { aiConfigured, claude, describeError } from "./claude";
@@ -143,11 +145,19 @@ export async function reviewReport(db: SupabaseClient, id: number): Promise<"don
     // The project's System Credentials get the same login details, dated (F17-b).
     const followUps: string[] = [];
     if (out.projectCredentials && row.project_id) {
-      const { data: p } = await db.from("projects").select("system_credentials").eq("id", row.project_id).maybeSingle();
-      const current = (p as { system_credentials: string | null } | null)?.system_credentials;
-      const merged = [current ? decrypt(current).trim() : "", out.projectCredentials].filter(Boolean).join("\n\n");
-      const { error } = await db.from("projects").update({ system_credentials: encrypt(merged) }).eq("id", row.project_id);
-      followUps.push(error ? `project credentials not updated: ${error.message}` : `project #${row.project_id} credentials updated`);
+      // SD-a: they go in as rows of System Credentials and Details (one per line, sorted into its system).
+      const [head, ...lines] = out.projectCredentials.split("\n");
+      const items = lines.map(parseCredentialLine).filter((i): i is ItemFields => i !== null);
+      const added = await insertSystemItems(db, row.project_id, items, { source: "report", source_note: head.replace(/^From Job Report of\s*/, "").replace(/:$/, "") || null });
+      if (added.ok) followUps.push(`project #${row.project_id} credentials: ${added.count} rows added`);
+      else {
+        // The rows could not be written (table not there yet): keep them in the old text, as before.
+        const { data: p } = await db.from("projects").select("system_credentials").eq("id", row.project_id).maybeSingle();
+        const current = (p as { system_credentials: string | null } | null)?.system_credentials;
+        const merged = [current ? decrypt(current).trim() : "", out.projectCredentials].filter(Boolean).join("\n\n");
+        const { error } = await db.from("projects").update({ system_credentials: encrypt(merged) }).eq("id", row.project_id);
+        followUps.push(error ? `project credentials not updated: ${error.message}` : `project #${row.project_id} credentials updated (text; rows failed: ${added.message})`);
+      }
     }
     // What the review changed sets off the usual follow-ups: missing items → project checklist, Partial → return card (F2).
     const changed = Object.keys(out.patch);

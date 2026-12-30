@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { TriangleAlert } from "lucide-react";
+import { Calculator, TriangleAlert } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { canSeeCosting, loadProjectCosting } from "@/lib/costing/load";
 import { formatMinutes } from "@/lib/field-day/day";
 import { recordsDb } from "@/lib/records/data";
@@ -36,7 +37,9 @@ export async function JobCosting({ projectId, user }: { projectId: number; user:
 
   return (
     <section id="costing" className="mb-4 scroll-mt-20 rounded-2xl border bg-card px-4 py-3 shadow-card">
-      <h2 className="mb-2 text-[15px] font-semibold tracking-tight">{tr("Job costing")}</h2>
+      <SectionTitle icon={Calculator} tone="green" className="mb-2">
+        {tr("Job costing")}
+      </SectionTitle>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {stat(tr("Approved"), c.approved ? money.format(c.approved) : "—", c.approved ? undefined : tr("no approved proposal yet"))}
         {stat(tr("Labour"), money.format(c.labourCost), c.plannedMin ? tr("{t} on site · {p} from the planned duration", { t: formatMinutes(c.labourMin), p: formatMinutes(c.plannedMin) }) : tr("{t} on site", { t: formatMinutes(c.labourMin) }))}

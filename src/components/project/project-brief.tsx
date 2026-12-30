@@ -6,6 +6,7 @@ import { recordsDb } from "@/lib/records/data";
 import { getTable } from "@/registry";
 import { canDo } from "@/registry/permissions";
 import { getT } from "@/i18n/server";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { BriefRebuild } from "./brief-rebuild";
 
 // F26-3 Project brief (SPEC §9.1 F26-b): the short note Claude rewrites after each new timeline event —
@@ -21,9 +22,9 @@ export async function ProjectBrief({ projectId, user }: { projectId: number; use
   if (!p?.brief && !canBuild) return null;
   return (
     <section id="brief" className="mb-3.5 scroll-mt-20 rounded-2xl border bg-card px-[18px] py-4 shadow-card">
-      <h2 className="mb-1 flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-        <Sparkles className="size-4" aria-hidden /> {tr("Project brief (AI)")}
-      </h2>
+      <SectionTitle icon={Sparkles} tone="violet" className="mb-1">
+        {tr("Project brief (AI)")}
+      </SectionTitle>
       {p?.brief ? (
         <>
           <p className="mb-2 text-xs text-muted-foreground">{tr("Written by Claude from the timeline; rewritten after each new email or event. Last update {when}.", { when: formatDateTime(p.brief_at) })}</p>

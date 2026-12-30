@@ -58,7 +58,8 @@ describe("registry ↔ WebAuthor export", () => {
   it("keeps labels identical (whitespace aside), except renames Fred asked for", () => {
     // SPEC §9.1 L-a: the size limit left the label when uploads moved to OneDrive (10 GB).
     // SPEC §9.1 J-c: Tasks › Details became Request, next to the new Response to the request (Jessica 2026-10-20).
-    const RENAMED: Record<string, string> = { "Upload Files (25MB MAX)": "Upload Files", "fx_techsquad_employee_xmtasks:Details": "Request" };
+    // SPEC §9.1 SD-a: Projects › System Credentials became System Credentials and Details (Fred 2026-12-29).
+    const RENAMED: Record<string, string> = { "Upload Files (25MB MAX)": "Upload Files", "fx_techsquad_employee_xmtasks:Details": "Request", "System Credentials": "System Credentials and Details" };
     for (const { legacyTable, raw } of exported) {
       const label = normLabel(raw.label);
       expect(findField(legacyTable, raw)!.label).toBe(RENAMED[`${legacyTable}:${label}`] ?? RENAMED[label] ?? label);

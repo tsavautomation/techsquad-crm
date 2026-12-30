@@ -460,6 +460,8 @@ export const PT_REGISTRY: Record<string, string> = {
   "Survey and Proposals": "Vistoria e propostas",
   "Surveying": "Em vistoria",
   "System Credentials": "Credenciais do sistema",
+  "System Credentials and Details": "Credenciais e detalhes dos sistemas",
+  "SYSTEMS": "SISTEMAS",
   "Systems": "Sistemas",
   "TV Installation": "Instalação de TV",
   "Tag #": "Placa nº",

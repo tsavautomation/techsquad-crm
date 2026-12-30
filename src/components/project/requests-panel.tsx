@@ -9,6 +9,7 @@ import { canDo, canOpen } from "@/registry/permissions";
 import { recordHref } from "@/registry/routes";
 import { cn } from "@/lib/utils";
 import { getT } from "@/i18n/server";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { RequestLineActions } from "./request-line-actions";
 
 // F26-1 Project requests (SPEC §9.1 F26-a / F26-c): the RFI / change order / other lines on a project,
@@ -37,10 +38,10 @@ export async function RequestsPanel({ projectId, user }: { projectId: number; us
   return (
     <section id="requests" className={cn("mb-3.5 scroll-mt-20 rounded-2xl border bg-card px-[18px] py-4 shadow-card", open > 0 && "border-warn-fg/30")}>
       <div className="mb-1 flex items-center justify-between gap-3">
-        <h2 className={cn("flex items-center gap-2 text-[15px] font-semibold tracking-tight", open > 0 && "text-warn-fg")}>
-          <MessageSquareWarning className="size-4" aria-hidden /> {tr("Project requests")}
+        <SectionTitle icon={MessageSquareWarning} tone={open > 0 ? "amber" : "slate"} className={cn(open > 0 && "text-warn-fg")}>
+          {tr("Project requests")}
           {open > 0 && <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs">{open}</span>}
-        </h2>
+        </SectionTitle>
         {canModify && (
           <Link href={`${base}/sub/project_requests/new`} className="inline-flex h-9 items-center gap-1 rounded-[10px] border px-3 text-[13px] font-medium hover:bg-muted">
             <Plus className="size-4" aria-hidden /> {tr("Add request")}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { formatDate } from "@/lib/dates";
 import { openPendingFor } from "@/lib/field-day/pending";
 import { recordsDb } from "@/lib/records/data";
@@ -24,9 +25,9 @@ export async function PendingItems({ projectId, user }: { projectId: number; use
 
   return (
     <section id="pending" className="mb-3.5 scroll-mt-20 rounded-2xl border border-warn-fg/30 bg-card px-[18px] py-4 shadow-card">
-      <h2 className="mb-1 flex items-center gap-2 text-[15px] font-semibold tracking-tight text-warn-fg">
-        <TriangleAlert className="size-4" aria-hidden /> {tr("Open pending items")}
-      </h2>
+      <SectionTitle icon={TriangleAlert} tone="amber" className="mb-1 text-warn-fg">
+        {tr("Open pending items")}
+      </SectionTitle>
       <p className="mb-3 text-[13px] text-text-2">
         {items.length === 1 ? tr("1 return card still open from an earlier visit") : tr("{n} return cards still open from earlier visits", { n: items.length })}
         {lines ? ` · ${lines === 1 ? tr("1 item still to do") : tr("{m} items still to do", { m: lines })}` : ""}.

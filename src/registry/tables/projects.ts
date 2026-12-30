@@ -765,13 +765,16 @@ export const projects: TableDef = {
     },
     {
       "name": "system_credentials",
-      "label": "System Credentials",
+      // SD-a (Fred 2026-12-29): renamed, and no longer typed as one text. The project page shows the rows of
+      // project_system_items as cards (SystemDetails); this text stays as the record of what was there before.
+      "label": "System Credentials and Details",
       "type": "textarea",
       "legacy": {
         "column": "system_credentials",
         "fieldId": 67736
       },
-      "heading": "SYSTEMS AND PASSWORDS",
+      "heading": "SYSTEMS",
+      formHidden: true,
       // OV-a (Fred 2026-12-01): the OvrC notes and the AI review append to this field, so 1 000 was too small.
       // DB-a (Fred 2026-12-29): the job spreadsheets of O:\DATA BASE are appended too; the longest job needs about 13 500.
       "maxLength": 20000,

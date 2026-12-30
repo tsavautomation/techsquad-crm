@@ -2,6 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { claude, describeError } from "./claude";
 import { decrypt } from "@/lib/crypto";
+import { loadSystemItems } from "@/lib/systems/data";
+import { itemsWithoutSecrets } from "@/lib/systems/engine";
 import { scrubSummary, SUMMARY_MODEL, SUMMARY_SYSTEM, summaryPrompt } from "./review-apply";
 
 // F19-d Site history: the running AI note on each project, rewritten after every reviewed Job Report
@@ -38,7 +40,9 @@ export async function rebuildSiteSummary(db: SupabaseClient, projectId: number):
   // Fred 2026-12-01: the AI review moves network details into System Credentials, so the note read them nowhere.
   const { data: proj } = await db.from("projects").select("system_credentials").eq("id", projectId).maybeSingle();
   const stored = (proj as { system_credentials: string | null } | null)?.system_credentials;
-  const creds = stored ? decrypt(stored).trim() : "";
+  // SD-a: once the project has rows, the note reads those (without their passwords) instead of the old text.
+  const systemRows = await loadSystemItems(db, projectId);
+  const creds = systemRows?.length ? itemsWithoutSecrets(systemRows) : stored ? decrypt(stored).trim() : "";
   if (creds) items.push({ date: null, text: `Project System Credentials (keep the network names, IPs, DNS, ports and accounts; never the passwords):\n${creds.slice(0, 3000)}` });
   // Rebuilding starts from a blank note, so stale facts don't survive.
   await db.from("projects").update({ site_summary: null }).eq("id", projectId);

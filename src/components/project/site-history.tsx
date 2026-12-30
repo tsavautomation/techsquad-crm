@@ -1,4 +1,6 @@
+import { History } from "lucide-react";
 import type { CurrentUser } from "@/lib/auth/session";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { SiteHistoryRebuild } from "@/components/project/site-history-rebuild";
 import { aiConfigured } from "@/lib/ai/claude";
 import { formatDateTime } from "@/lib/dates";
@@ -20,7 +22,9 @@ export async function SiteHistory({ projectId, user }: { projectId: number; user
   if (!p?.site_summary && !canBuild) return null;
   return (
     <section id="site-history" className="mb-3.5 scroll-mt-20 rounded-2xl border bg-card px-[18px] py-4 shadow-card">
-      <h2 className="mb-1 text-[15px] font-semibold tracking-tight">{tr("Site history (AI)")}</h2>
+      <SectionTitle icon={History} tone="violet" className="mb-1">
+        {tr("Site history (AI)")}
+      </SectionTitle>
       {p?.site_summary ? (
         <>
           <p className="mb-2 text-xs text-muted-foreground">{tr("Written by Claude from the Job Reports; last updated {when}. Logins and codes are never here: see System Credentials.", { when: formatDateTime(p.site_summary_at) })}</p>

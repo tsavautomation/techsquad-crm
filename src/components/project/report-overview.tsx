@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { ClipboardList } from "lucide-react";
 import { CollapsedCard } from "@/components/ui/collapsed-card";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { RemoveFact, ReportOverviewRebuild } from "@/components/project/report-overview-actions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { aiConfigured } from "@/lib/ai/claude";
@@ -51,7 +53,7 @@ export async function ReportOverview({ projectId, user }: { projectId: number; u
   );
 
   return (
-    <CollapsedCard id="report-overview" className="mb-3.5" title={<h2 className="text-[15px] font-semibold tracking-tight">{tr("Report overview")}</h2>} meta={tr("{n} facts from {m} of {k} reports", { n: current.length, m: sourceOf.size, k: reportIds.length })}>
+    <CollapsedCard id="report-overview" className="mb-3.5" title={<SectionTitle icon={ClipboardList} tone="blue">{tr("Report overview")}</SectionTitle>} meta={tr("{n} facts from {m} of {k} reports", { n: current.length, m: sourceOf.size, k: reportIds.length })}>
       <p className="mb-3 text-xs text-muted-foreground">{tr("Kept by Claude from the Job Reports: logins, network, equipment, WattBox outlets and ports, access, settings and client wishes. Tap a date to open the report. Reports read: {m} of {k}.", { m: read ?? 0, k: reportIds.length })}</p>
       {current.length ? (
         <div className="space-y-4">

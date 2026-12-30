@@ -13,6 +13,7 @@ import { getTable } from "@/registry";
 import { recordHref } from "@/registry/routes";
 import { getT } from "@/i18n/server";
 import { PortalReview } from "@/components/finance/portal-review";
+import { SectionTitle } from "@/components/ui/section-tone";
 
 // FIN-b/FIN-e (SPEC §9.1): the Finance card on a project, for people with Transactions or Finance. Everyone else
 // sees only the Financial Status word in the form. Here: the figures, the P&L, every proposal / invoice / payment of
@@ -82,10 +83,10 @@ export async function FinanceCard({ projectId, user }: { projectId: number; user
 
   return (
     <section id="finance" className="mb-3.5 scroll-mt-20 rounded-2xl border bg-card px-[18px] py-4 shadow-card">
-      <h2 className="mb-2 flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-        <Landmark className="size-4 text-primary" aria-hidden /> {tr("Finance")}
+      <SectionTitle icon={Landmark} tone="green" className="mb-2">
+        {tr("Finance")}
         <span className={`ml-auto rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_TONE[status]}`}>{tr(status)}</span>
-      </h2>
+      </SectionTitle>
       {f && (
         <>
           <div className="mb-2 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">

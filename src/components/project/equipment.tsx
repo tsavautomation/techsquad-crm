@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Boxes } from "lucide-react";
 import { CollapsedCard } from "@/components/ui/collapsed-card";
+import { SectionTitle } from "@/components/ui/section-tone";
 import type { CurrentUser } from "@/lib/auth/session";
 import { formatDate } from "@/lib/dates";
 import { recordsDb } from "@/lib/records/data";
@@ -44,9 +45,9 @@ export async function ProjectEquipment({ projectId, user }: { projectId: number;
       id="equipment"
       className="order-2 mb-3.5 xl:order-none"
       title={
-        <h2 className="flex items-center gap-1.5 text-[15px] font-semibold tracking-tight">
-          <Boxes className="size-4 text-primary" aria-hidden /> {tr("Equipment")}
-        </h2>
+        <SectionTitle icon={Boxes} tone="teal">
+          {tr("Equipment")}
+        </SectionTitle>
       }
       meta={groups.map((g) => `${g.title} ${g.items.length}`).join(" · ")}
     >

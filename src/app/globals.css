@@ -58,6 +58,33 @@
   --color-info-bg: var(--info-bg);
   --color-info-fg: var(--info-fg);
   --color-info-border: var(--info-border);
+  --color-tone-blue: var(--tone-blue);
+  --color-tone-blue-bg: var(--tone-blue-bg);
+  --color-tone-blue-fg: var(--tone-blue-fg);
+  --color-tone-teal: var(--tone-teal);
+  --color-tone-teal-bg: var(--tone-teal-bg);
+  --color-tone-teal-fg: var(--tone-teal-fg);
+  --color-tone-coral: var(--tone-coral);
+  --color-tone-coral-bg: var(--tone-coral-bg);
+  --color-tone-coral-fg: var(--tone-coral-fg);
+  --color-tone-violet: var(--tone-violet);
+  --color-tone-violet-bg: var(--tone-violet-bg);
+  --color-tone-violet-fg: var(--tone-violet-fg);
+  --color-tone-pink: var(--tone-pink);
+  --color-tone-pink-bg: var(--tone-pink-bg);
+  --color-tone-pink-fg: var(--tone-pink-fg);
+  --color-tone-amber: var(--tone-amber);
+  --color-tone-amber-bg: var(--tone-amber-bg);
+  --color-tone-amber-fg: var(--tone-amber-fg);
+  --color-tone-green: var(--tone-green);
+  --color-tone-green-bg: var(--tone-green-bg);
+  --color-tone-green-fg: var(--tone-green-fg);
+  --color-tone-slate: var(--tone-slate);
+  --color-tone-slate-bg: var(--tone-slate-bg);
+  --color-tone-slate-fg: var(--tone-slate-fg);
+  --color-tone-red: var(--tone-red);
+  --color-tone-red-bg: var(--tone-red-bg);
+  --color-tone-red-fg: var(--tone-red-fg);
   --shadow-card: var(--sh1);
   --shadow-float: var(--sh2);
 }
@@ -422,6 +449,55 @@ details[open].shadow-card > summary {
 dl.shadow-card > h2 {
   background: var(--card-head);
 }
+/* ---------------------------------------------------------------- section tones (src/components/ui/section-tone.tsx)
+   Fred 2026-12-29: "it looks confusing, maybe use different colors and icons for the different sections".
+   One hue per tone (the icon tile); its tint (-bg) and text (-fg) are mixed with the card and the text colour,
+   so they follow Day / Night and every brand palette. */
+:root {
+  --tone-blue: #0e76ad;
+  --tone-teal: #0d9488;
+  --tone-coral: #e2603a;
+  --tone-violet: #7c5cd6;
+  --tone-pink: #d6468a;
+  --tone-amber: #d98a0b;
+  --tone-green: #1f9d55;
+  --tone-slate: #64748b;
+  --tone-red: #d43d4c;
+  --tone-mix: 13%;
+  --tone-blue-bg: color-mix(in oklab, var(--tone-blue) var(--tone-mix), var(--card));
+  --tone-blue-fg: color-mix(in oklab, var(--tone-blue) 62%, var(--foreground));
+  --tone-teal-bg: color-mix(in oklab, var(--tone-teal) var(--tone-mix), var(--card));
+  --tone-teal-fg: color-mix(in oklab, var(--tone-teal) 62%, var(--foreground));
+  --tone-coral-bg: color-mix(in oklab, var(--tone-coral) var(--tone-mix), var(--card));
+  --tone-coral-fg: color-mix(in oklab, var(--tone-coral) 62%, var(--foreground));
+  --tone-violet-bg: color-mix(in oklab, var(--tone-violet) var(--tone-mix), var(--card));
+  --tone-violet-fg: color-mix(in oklab, var(--tone-violet) 62%, var(--foreground));
+  --tone-pink-bg: color-mix(in oklab, var(--tone-pink) var(--tone-mix), var(--card));
+  --tone-pink-fg: color-mix(in oklab, var(--tone-pink) 62%, var(--foreground));
+  --tone-amber-bg: color-mix(in oklab, var(--tone-amber) var(--tone-mix), var(--card));
+  --tone-amber-fg: color-mix(in oklab, var(--tone-amber) 62%, var(--foreground));
+  --tone-green-bg: color-mix(in oklab, var(--tone-green) var(--tone-mix), var(--card));
+  --tone-green-fg: color-mix(in oklab, var(--tone-green) 62%, var(--foreground));
+  --tone-slate-bg: color-mix(in oklab, var(--tone-slate) var(--tone-mix), var(--card));
+  --tone-slate-fg: color-mix(in oklab, var(--tone-slate) 62%, var(--foreground));
+  --tone-red-bg: color-mix(in oklab, var(--tone-red) var(--tone-mix), var(--card));
+  --tone-red-fg: color-mix(in oklab, var(--tone-red) 62%, var(--foreground));
+}
+.dark,
+html[data-palette="crestron"],
+html[data-palette="sonos"] {
+  --tone-mix: 24%;
+}
+/* A title that names its tone (SectionTitle, FieldHeading, Section) tints its band with it. */
+[data-tone="blue"], .shadow-card > div:first-child:has(> h2[data-tone="blue"]) { --card-head: var(--tone-blue-bg); }
+[data-tone="teal"], .shadow-card > div:first-child:has(> h2[data-tone="teal"]) { --card-head: var(--tone-teal-bg); }
+[data-tone="coral"], .shadow-card > div:first-child:has(> h2[data-tone="coral"]) { --card-head: var(--tone-coral-bg); }
+[data-tone="violet"], .shadow-card > div:first-child:has(> h2[data-tone="violet"]) { --card-head: var(--tone-violet-bg); }
+[data-tone="pink"], .shadow-card > div:first-child:has(> h2[data-tone="pink"]) { --card-head: var(--tone-pink-bg); }
+[data-tone="amber"], .shadow-card > div:first-child:has(> h2[data-tone="amber"]) { --card-head: var(--tone-amber-bg); }
+[data-tone="green"], .shadow-card > div:first-child:has(> h2[data-tone="green"]) { --card-head: var(--tone-green-bg); }
+[data-tone="slate"], .shadow-card > div:first-child:has(> h2[data-tone="slate"]) { --card-head: var(--tone-slate-bg); }
+[data-tone="red"], .shadow-card > div:first-child:has(> h2[data-tone="red"]) { --card-head: var(--tone-red-bg); }
 /* One title style for every band: 15 px semibold in the card's text colour (UI-c). */
 .shadow-card:not(dl) > h2:first-child,
 .shadow-card > div:first-child:has(> h2) > h2,

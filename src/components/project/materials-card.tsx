@@ -5,6 +5,7 @@ import { canSeePurchasing } from "@/lib/finance/access";
 import { loadProjectMaterials } from "@/lib/purchasing/load";
 import { needsPurchasing, summarize } from "@/lib/purchasing/materials";
 import { CollapsedCard } from "@/components/ui/collapsed-card";
+import { SectionTitle } from "@/components/ui/section-tone";
 import { recordsDb } from "@/lib/records/data";
 import { getT } from "@/i18n/server";
 import { MaterialsList } from "./materials-list";
@@ -27,7 +28,9 @@ export async function MaterialsCard({ projectId, user }: { projectId: number; us
       className="mt-4"
       title={
         <>
-          <h2 className="text-sm font-semibold">{tr("Materials")}</h2>
+          <SectionTitle icon={ShoppingCart} tone="teal">
+            {tr("Materials")}
+          </SectionTitle>
           {flag && (
             <span className="inline-flex items-center gap-1 rounded-full bg-warn-bg px-2 py-0.5 text-[11px] font-medium text-warn-fg">
               <ShoppingCart className="size-3" aria-hidden /> {tr("Needs purchasing")}
