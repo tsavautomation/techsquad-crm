@@ -28,7 +28,7 @@ export async function ScorecardPanel({ employeeId, user }: { employeeId: number;
   return (
     <section id="scorecard" className="mb-3.5 scroll-mt-20 rounded-2xl border bg-card px-[18px] py-4 shadow-card">
       <h2 className="mb-1 text-[15px] font-semibold tracking-tight">{tr("Scorecard")}</h2>
-      <p className="mb-2 text-[13px] text-text-2">{tr("From the Visit = Report rule, the reviewed reports and the return cards. Open pending items from this person's reports: {n}.", { n: s.week.openPending })}</p>
+      <p className="mb-2 text-sm text-text-2">{tr("From the Visit = Report rule, the reviewed reports and the return cards. Open pending items from this person's reports: {n}.", { n: s.week.openPending })}</p>
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground">

@@ -8,7 +8,7 @@ import { deletePayScheduleLinkAction, setPayScheduleAction } from "@/lib/payroll
 import { formatDate } from "@/lib/dates";
 import { useT } from "@/i18n/client";
 
-const INPUT = "h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+const INPUT = "h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none md:text-sm focus-visible:ring-3 focus-visible:ring-ring/50";
 
 type Link = { id: number; name: string; from: string; note: string | null };
 
@@ -34,7 +34,7 @@ export function PayScheduleForm({ employeeId, today, canEdit, schedules, links }
     <div className="mt-3 flex flex-col gap-3">
       {canEdit && (
         <form
-          className="grid grid-cols-2 gap-2 sm:grid-cols-[14rem_11rem_1fr_auto]"
+          className="grid grid-cols-2 gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             run(
@@ -69,13 +69,13 @@ export function PayScheduleForm({ employeeId, today, canEdit, schedules, links }
       )}
       {links.length > 0 && (
         <details className="group rounded-xl border">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-medium [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
             {t("History ({n})", { n: links.length })}
             <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
           </summary>
           <ul className="divide-y border-t">
             {links.map((l) => (
-              <li key={l.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+              <li key={l.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span className="min-w-0">
                   <b>{l.name}</b> <span className="text-text-2">{t("from {date}", { date: formatDate(l.from) })}</span>
                   {l.note && <span className="block truncate text-xs text-muted-foreground">{l.note}</span>}

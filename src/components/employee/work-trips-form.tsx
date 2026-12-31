@@ -13,7 +13,7 @@ import { useT } from "@/i18n/client";
 // OT Work trips on an Employee page: the list, a form to add one (for this person and, optionally, several others
 // at once) and the pencil to change or remove one. Days inside earn the premium % on every hour.
 
-const INPUT = "h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+const INPUT = "h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none md:text-sm focus-visible:ring-3 focus-visible:ring-ring/50";
 const BTN = "inline-flex h-9 items-center gap-1 rounded-md border px-2 text-xs hover:bg-muted disabled:opacity-50";
 
 export type TripView = { id: number; starts_on: string; ends_on: string; premium_pct: number; project_id: number | null; project: string | null; destination: string | null; note: string | null };
@@ -52,7 +52,7 @@ export function WorkTripsForm({ employeeId, today, trips, canEdit, people }: { e
       {trips.length > 0 && (
         <ul className="divide-y rounded-xl border">
           {trips.map((tr) => (
-            <li key={tr.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+            <li key={tr.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
               <span className="min-w-0">
                 <b className="tabular-nums">
                   {formatDate(tr.starts_on)} – {formatDate(tr.ends_on)}
@@ -114,7 +114,7 @@ export function WorkTripsForm({ employeeId, today, trips, canEdit, people }: { e
                 {people.map((p) => {
                   const on = draft.others.includes(p.id);
                   return (
-                    <label key={p.id} className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[13px]", on && "border-primary bg-primary/10")}>
+                    <label key={p.id} className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-sm", on && "border-primary bg-primary/10")}>
                       <input type="checkbox" className="size-4" checked={on} onChange={(e) => setDraft({ ...draft, others: e.target.checked ? [...draft.others, p.id] : draft.others.filter((x) => x !== p.id) })} />
                       {p.name}
                     </label>

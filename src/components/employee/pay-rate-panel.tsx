@@ -36,7 +36,7 @@ export async function PayRatePanel({ employeeId, user }: { employeeId: number; u
       <p className="text-sm">
         {current ? (
           <>
-            <b className="text-lg tabular-nums">{money.format(current.hourly_rate)}</b> <span className="text-text-2">{tr("per hour, since {date}", { date: formatDate(current.effective_from) })}</span>
+            <b className="tabular-nums">{money.format(current.hourly_rate)}</b> <span className="text-text-2">{tr("per hour, since {date}", { date: formatDate(current.effective_from) })}</span>
           </>
         ) : (
           <span className="text-warn-fg">{tr("No pay rate yet: this person's hours aren't costed on projects.")}</span>
@@ -44,11 +44,11 @@ export async function PayRatePanel({ employeeId, user }: { employeeId: number; u
       </p>
       <PayRateForm employeeId={employeeId} today={today} rates={rates.map((r) => ({ id: r.id, rate: r.hourly_rate, from: r.effective_from, note: r.note }))} />
 
-      <h3 id="overtime-rate" className="mt-5 scroll-mt-20 text-[14px] font-semibold tracking-tight">{tr("Overtime rate")}</h3>
+      <h3 id="overtime-rate" className="mt-5 scroll-mt-20 text-sm font-semibold tracking-tight">{tr("Overtime rate")}</h3>
       <p className="text-sm">
         {currentOt ? (
           <>
-            <b className="text-lg tabular-nums">{money.format(Number(currentOt.hourly_rate))}</b> <span className="text-text-2">{tr("per overtime hour, since {date}", { date: formatDate(currentOt.effective_from) })}</span>
+            <b className="tabular-nums">{money.format(Number(currentOt.hourly_rate))}</b> <span className="text-text-2">{tr("per overtime hour, since {date}", { date: formatDate(currentOt.effective_from) })}</span>
           </>
         ) : (
           <span className="text-warn-fg">{tr("No overtime rate: overtime hours are paid at the pay rate, with a warning on Pay periods.")}</span>
@@ -56,7 +56,7 @@ export async function PayRatePanel({ employeeId, user }: { employeeId: number; u
       </p>
       <OvertimeRateForm employeeId={employeeId} today={today} rates={otRates.map((r) => ({ id: r.id, rate: Number(r.hourly_rate), from: r.effective_from, note: r.note }))} />
 
-      <h3 className="mt-5 text-[14px] font-semibold tracking-tight">{tr("Regular hours")}</h3>
+      <h3 className="mt-5 text-sm font-semibold tracking-tight">{tr("Regular hours")}</h3>
       <p className="text-sm">
         <b className="tabular-nums">{hoursText(limit.daily, limit.tolerance, tr)}</b>{" "}
         <span className="text-text-2">{ownNow ? tr("this person's own value, since {date}; hours past it are overtime", { date: formatDate(ownNow.effective_from) }) : tr("the {group} group's value; set one below only if this person differs", { group: tr(group) })}</span>

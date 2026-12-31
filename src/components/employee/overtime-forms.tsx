@@ -12,7 +12,7 @@ import { useT } from "@/i18n/client";
 // OT Overtime: on the Employee's Pay rate card, the overtime rate ($/h, from a date, history) and the person's own
 // regular hours per day / week when they differ from the group's. Both look like the Pay rate form.
 
-const INPUT = "h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+const INPUT = "h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none md:text-sm focus-visible:ring-3 focus-visible:ring-ring/50";
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -36,13 +36,13 @@ function History<T extends { id: number }>({ rows, render, onRemove, pending, co
   if (!rows.length) return null;
   return (
     <details className="group rounded-xl border">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-medium [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
         {t("History ({n})", { n: rows.length })}
         <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <ul className="divide-y border-t">
         {rows.map((r) => (
-          <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+          <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
             <span className="min-w-0">{render(r)}</span>
             <button
               type="button"
@@ -74,7 +74,7 @@ export function OvertimeRateForm({ employeeId, today, rates }: { employeeId: num
   return (
     <div className="mt-3 flex flex-col gap-3">
       <form
-        className="grid grid-cols-2 gap-2 sm:grid-cols-[8rem_11rem_1fr_auto]"
+        className="grid grid-cols-2 gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           run(
@@ -158,7 +158,7 @@ export function PersonHoursForm({ employeeId, today, rows }: { employeeId: numbe
   return (
     <div className="mt-3 flex flex-col gap-3">
       <form
-        className="grid grid-cols-2 gap-2 sm:grid-cols-[7rem_11rem_1fr_auto]"
+        className="grid grid-cols-2 gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           run(

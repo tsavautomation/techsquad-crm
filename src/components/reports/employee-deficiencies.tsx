@@ -34,7 +34,7 @@ export async function EmployeeDeficiencies({ employeeId, user }: { employeeId: n
   return (
     <section id="deficiencies" className="mb-3.5 scroll-mt-20 rounded-2xl border bg-card px-[18px] py-4 shadow-card">
       <h2 className="mb-1 text-[15px] font-semibold tracking-tight">{tr("Report deficiencies")}</h2>
-      <p className="mb-2 text-[13px] text-text-2">
+      <p className="mb-2 text-sm text-text-2">
         {tr("Last 90 days: {late} late, {missing} missing, {excused} excused.", { late, missing, excused: rows.length - open.length })}
         {mismatches > 0 ? ` ${tr(mismatches === 1 ? "1 report with a report vs. reality mismatch." : "{n} reports with report vs. reality mismatches.", { n: mismatches })}` : ""}{" "}
         <Link href={`/administrative/report-deficiencies?employee_id=${employeeId}`} className="underline underline-offset-2">
