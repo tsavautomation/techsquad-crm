@@ -5,7 +5,8 @@ import { isSupabaseConfigured, supabaseEnv } from "./env";
 /** Paths reachable without being signed in. */
 // /api/cron checks its own secret (CRON_SECRET) instead of a signed-in user; /api/whatsapp/* its agent secret (F28); /api/portalio/webhook its HMAC signature (PI-b).
 // /portal/login and /portal/install (F6) are the customer portal's own public pages.
-export const PUBLIC_PATHS = ["/login", "/auth", "/setup", "/api/cron", "/api/whatsapp", "/api/portalio", "/privacy", "/portal/login", "/portal/install", "/portal/manifest.webmanifest"];
+// /api/mcp (CC-a, the Claude connector) checks the access token Claude sends; /.well-known tells Claude where people sign in.
+export const PUBLIC_PATHS = ["/login", "/auth", "/setup", "/api/cron", "/api/whatsapp", "/api/portalio", "/api/mcp", "/.well-known", "/privacy", "/portal/login", "/portal/install", "/portal/manifest.webmanifest"];
 const isPortalPath = (pathname: string) => pathname === "/portal" || pathname.startsWith("/portal/");
 
 export function isPublicPath(pathname: string) {
@@ -48,7 +49,8 @@ export async function updateSession(request: NextRequest) {
   if (!signedIn && !isPublicPath(pathname)) {
     // Customers who open a portal link signed out land on the portal's own sign-in page.
     const loginUrl = new URL(isPortalPath(pathname) ? "/portal/login" : "/login", request.url);
-    if (pathname !== "/" && pathname !== "/portal") loginUrl.searchParams.set("next", pathname);
+    // CC-a: the consent page needs its authorization_id back after sign-in.
+    if (pathname !== "/" && pathname !== "/portal") loginUrl.searchParams.set("next", pathname === "/oauth/consent" ? pathname + request.nextUrl.search : pathname);
     return NextResponse.redirect(loginUrl);
   }
 
