@@ -64,7 +64,9 @@ async function main() {
   const reports: RuleReport[] = reportsRaw.map((r) => ({ id: r.id, visit_id: r.visit_id, project_id: r.project_id, date: r.date, created_at: r.created_at, team: r.team.map((t) => t.target_id) }));
   const entries = await all<Entry>("time_entries", "id, employee_id, kind, at, place, note, reviewed_at, auto_closed, needs_adjustment, project_id, manager_note", (q) => q.is("deleted_at", null));
 
-  const START = parseFieldDay((await db.from("app_settings").select("value").eq("key", "field_day").maybeSingle()).data?.value).time_clock.start_time;
+  const fieldDay = parseFieldDay((await db.from("app_settings").select("value").eq("key", "field_day").maybeSingle()).data?.value);
+  const START = fieldDay.time_clock.start_time;
+  const HOLIDAYS = new Set(fieldDay.time_off.holidays);
   const att = new Map(attendance.map((a) => [`${a.visit_id}:${a.employee_id}`, a]));
   const reportsByKey = new Map<string, RuleReport[]>();
   for (const r of reports) {
@@ -192,6 +194,23 @@ async function main() {
     farRows.push([name.get(e.employee_id) ?? `#${e.employee_id}`, usDate(day), hm(e.at), site.project, site.address, miles(d), d < MILE ? "1,000 ft to 1 mile" : d < 5 * MILE ? "1 to 5 miles" : "5+ miles", atOffice ? "At the office" : "", e.accuracy_m === null ? null : Math.round(e.accuracy_m * 3.28084), e.visit_id]);
   }
 
+  // Days off and absences as the Time off screen keeps them (one row per person per day); removed rows are shown apart.
+  type Off = { employee_id: number; day: string; kind: string; minutes: number; note: string | null; auto: boolean; deleted_at: string | null };
+  const offs = await all<Off>("time_off_entries", "id, employee_id, day, kind, minutes, note, auto, deleted_at", (q) => q.gte("day", from));
+  const offSums = new Map<number, { paid: number; paidMin: number; unpaid: number; absent: number; absentMin: number; removed: number; days: string[] }>();
+  const offRows: (string | number | null)[][] = [];
+  for (const o of offs.sort((a, b) => a.day.localeCompare(b.day))) {
+    const s = offSums.get(o.employee_id) ?? { paid: 0, paidMin: 0, unpaid: 0, absent: 0, absentMin: 0, removed: 0, days: [] };
+    offSums.set(o.employee_id, s);
+    const absence = o.kind === "Unrequested absence";
+    const holiday = HOLIDAYS.has(o.day);
+    if (o.deleted_at) { if (absence && !holiday) s.removed++; }
+    else if (absence) { s.absent++; s.absentMin += o.minutes; s.days.push(usDate(o.day).slice(0, -5)); }
+    else if (o.kind === "Paid absence") { s.paid++; s.paidMin += o.minutes; }
+    else s.unpaid++;
+    offRows.push([name.get(o.employee_id) ?? `#${o.employee_id}`, usDate(o.day), o.kind, hoursDecimal(o.minutes), o.deleted_at ? (holiday ? "Removed (company holiday)" : "Removed") : "Stands", o.auto ? "System (nightly check)" : "Office or request", o.note]);
+  }
+
   const wb = new ExcelJS.Workbook();
   const sheet = (title: string, head: string[], rows: (string | number | null)[][], widths: number[]) => {
     const ws = wb.addWorksheet(title, { views: [{ state: "frozen", ySplit: 1, xSplit: 1 }] });
@@ -217,6 +236,10 @@ async function main() {
     [28, ...weeks.map(() => 11), 10]).getRow(1).height = 32;
 
   sheet("Daily clock", ["Employee", "Date", "First clock-in", "Clocked in at", "Minutes late (office)", "Office punctuality", "Last clock-out", "Hours", "Shifts", "Flags"], dayRows.sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [28, 12, 13, 13, 11, 13, 13, 8, 8, 30]);
+  sheet("Absences summary", ["Employee", "Absences with no request (standing)", "Hours of those", "Dates of those", "Absences removed afterwards", "Paid days off", "Paid hours off", "Unpaid days off"],
+    [...offSums.entries()].sort((a, b) => b[1].absent - a[1].absent || b[1].removed - a[1].removed || (name.get(a[0]) ?? "").localeCompare(name.get(b[0]) ?? "")).map(([id, s]) => [name.get(id) ?? `#${id}`, s.absent, hoursDecimal(s.absentMin), s.days.join(", "), s.removed, s.paid, hoursDecimal(s.paidMin), s.unpaid]),
+    [28, 13, 10, 40, 12, 10, 10, 10]).getRow(1).height = 48;
+  sheet("Absences", ["Employee", "Date", "Kind", "Hours", "Status", "Entered by", "Note"], offRows.sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [28, 12, 22, 8, 10, 22, 60]);
   sheet("Check-ins and outs", ["Employee", "Date", "Project", "Type", "Visit status", "Scheduled", "On the way", "Checked in", "Checked out", "Hours on site", "Problem", "Times are", "Visit #"], checkRows.sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [28, 12, 44, 16, 12, 11, 11, 11, 11, 9, 20, 9, 9]);
   sheet("Far check-ins summary", ["Employee", "Job check-ins", "With a position and a located job", "Far from the job (1,000 ft+)", "Far %", "1 mile or more", "5 miles or more", "Made at the office", "Farthest (miles)", "No position from the phone", "Job address not located"],
     [...fars.entries()].sort((a, b) => b[1].mile - a[1].mile || b[1].far - a[1].far).map(([id, f]) => [name.get(id) ?? `#${id}`, f.n, f.located, f.far, pct(f.far, f.located), f.mile, f.five, f.atOffice, f.far ? miles(f.worst) : null, f.noGps, f.noSite]),
@@ -230,6 +253,7 @@ async function main() {
     ["Reports: every visit that was attended (checked in or out, or marked Done) owes one Job Report from each person going. On time = filed on the visit's day; Late = filed later; Not submitted = none found. Cancelled and internal visits owe nothing."],
     ["Hours: from clock-in / clock-out, paired the same way as the Time clock screens. Weeks run Monday to Sunday. A shift still waiting for a corrected clock-out counts 0 hours."],
     ["Far check-ins: the position of the phone at the moment of a job check-in, against the job address. The phone's own uncertainty is subtracted first, and anything within 1,000 ft counts as being there (the same limit at which the app asks whether to continue). A wrong job address in the CRM also shows as far, so check the address before judging. Check-ins with no position (the phone gave none) are counted apart."],
+    ["Absences: the days kept on the Time off screen. Since 11/17/2026 the system marks, every night, anyone who had to clock in on a weekday and did not, with no time off entered (Absence with no request); company holidays are skipped. Removed = the office took the absence back, or a clock-in or an approved day off replaced it. Paid and unpaid days off are entered by the office or come from an approved request. Before 11/17/2026 absences were not tracked."],
     ["No pay rates or amounts are in this file."],
   ], [140]);
 
