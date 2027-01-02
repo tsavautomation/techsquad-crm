@@ -3129,4 +3129,6 @@ export const PT: Record<string, string> = {
   "Each password it reads is written to the job's History with your name.": "Cada senha que ele lê fica registrada no Histórico da obra com o seu nome.",
   "This request does not come from Claude, so it cannot be allowed.": "Este pedido não vem do Claude, por isso não pode ser permitido.",
   "Allow": "Permitir",
+  "From the Job Reports": "Dos relatórios de serviço",
+  "{n} details kept from this job's reports. Tap a date to open its report. A newer report replaces an older line by itself.": "{n} detalhes guardados dos relatórios desta obra. Toque numa data para abrir o relatório. Um relatório mais novo substitui sozinho a linha antiga.",
 };
