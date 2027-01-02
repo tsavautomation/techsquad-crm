@@ -6,7 +6,7 @@ import { supabaseEnv } from "@/lib/supabase/env";
 // own CRM login (Supabase's OAuth server). The token is checked against the project's public keys, and every query
 // then runs as that person, so the same row-level rules as on the screens decide what they can read.
 
-export type ConnectorUser = { id: string; name: string; db: SupabaseClient };
+export type ConnectorUser = { id: string; name: string; db: SupabaseClient; permissions: ReadonlySet<string>; isSysadmin: boolean };
 
 export const authServer = () => `${supabaseEnv().url.replace(/\/$/, "")}/auth/v1`;
 
@@ -23,9 +23,12 @@ export async function connectorUser(request: Request): Promise<ConnectorUser | n
     () => null,
   );
   if (!id) return null;
-  const { data: profile } = await db.from("profiles").select("first_name, last_name, email, active, contact_id").eq("id", id).maybeSingle();
-  const p = profile as { first_name: string | null; last_name: string | null; email: string; active: boolean; contact_id: number | null } | null;
+  const { data: profile } = await db.from("profiles").select("first_name, last_name, email, active, contact_id, is_admin").eq("id", id).maybeSingle();
+  const p = profile as { first_name: string | null; last_name: string | null; email: string; active: boolean; contact_id: number | null; is_admin: boolean | null } | null;
   // Deactivated logins and customer-portal logins have no place here.
   if (!p?.active || p.contact_id) return null;
-  return { id, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || p.email, db };
+  // The same permission list the screens use: it decides which record types and fields this person may read.
+  const { data: perms, error } = await db.rpc("my_permissions");
+  if (error) return null;
+  return { id, name: [p.first_name, p.last_name].filter(Boolean).join(" ") || p.email, db, permissions: new Set((perms as string[] | null) ?? []), isSysadmin: Boolean(p.is_admin) };
 }

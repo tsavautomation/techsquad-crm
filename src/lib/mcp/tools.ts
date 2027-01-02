@@ -7,6 +7,7 @@ import { SYSTEM_CATEGORIES, SYSTEM_LABEL, type SystemItem } from "@/lib/systems/
 import { getTable } from "@/registry";
 import type { ConnectorUser } from "./auth";
 import type { ServerInfo, ToolDef, ToolResult } from "./protocol";
+import { getRecord, listRecords, RECORD_TOOLS, searchCrm } from "./records";
 
 // CC-a Claude connector: what Claude may look up. Three tools, all read-only, all run as the signed-in person.
 // Answers are short plain text on purpose: every word comes out of that person's Claude usage, and on a job site
@@ -17,7 +18,7 @@ export const SERVER_INFO: ServerInfo = {
   title: "Tech Squad CRM",
   version: "1.0.0",
   instructions:
-    "Look-ups in the Tech Squad CRM for technicians on a job site. First find the job with find_projects (client name, place, address or project number), then read its equipment, IP addresses and logins with get_system_details. Passwords are not in that list: read one with reveal_password, only when the person asks for it, and say it once without repeating it afterwards. If several jobs match, ask which one. Answer briefly; this is often read aloud.",
+    "Look-ups in the Tech Squad CRM, often for technicians on a job site. Jobs: find one with find_projects (client name, place, address or project number), then read its equipment, IP addresses and logins with get_system_details. Passwords are not in that list: read one with reveal_password, only when the person asks for it, and say it once without repeating it afterwards. Everything else (job reports, visits, tasks, contacts, organizations, products, stock, transactions, documents…): search_crm finds records by words, list_records lists one record type by job, person or dates (e.g. a technician's reports this week), and get_record reads one record in full. If several records match, ask which one. Answer briefly; this is often read aloud.",
 };
 
 export const TOOLS: ToolDef[] = [
@@ -52,6 +53,7 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: "object", properties: { item: { type: "number", description: "The item number shown in brackets by get_system_details." } }, required: ["item"], additionalProperties: false },
     readOnly: true,
   },
+  ...RECORD_TOOLS,
 ];
 
 const LIST_LIMIT = 40;
@@ -145,5 +147,9 @@ async function revealPassword(user: ConnectorUser, args: Record<string, unknown>
 export function callTool(user: ConnectorUser, name: string, args: Record<string, unknown>): Promise<ToolResult> {
   if (name === "find_projects") return findProjects(user, args);
   if (name === "get_system_details") return systemDetails(user, args);
-  return revealPassword(user, args);
+  if (name === "reveal_password") return revealPassword(user, args);
+  if (name === "search_crm") return searchCrm(user, args);
+  if (name === "list_records") return listRecords(user, args);
+  if (name === "get_record") return getRecord(user, args);
+  return Promise.resolve({ text: `Unknown tool ${name}.`, isError: true });
 }

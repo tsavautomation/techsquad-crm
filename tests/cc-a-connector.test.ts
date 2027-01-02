@@ -53,3 +53,32 @@ describe("CC-a Claude connector: only Claude may be allowed on the consent page"
     expect(isClaudeRedirect("not a url")).toBe(false);
   });
 });
+
+// CC-b: every record type.
+import { dateField, fieldText } from "@/lib/mcp/format";
+import { getTable } from "@/registry";
+import type { FieldDef } from "@/registry/types";
+
+describe("CC-b record look-ups", () => {
+  const f = (over: Partial<FieldDef>): FieldDef => ({ name: "x", label: "X", type: "text", legacy: { column: "", fieldId: 0 }, ...over });
+  it("never reads out a protected field", () => {
+    expect(fieldText(f({ sensitive: true }), "hunter2")).not.toContain("hunter2");
+    expect(fieldText(f({ sensitive: true, shownInClear: true }), "hunter2")).not.toContain("hunter2");
+    expect(fieldText(f({ type: "ssn" }), "123-45-6789")).not.toContain("123");
+  });
+  it("says nothing for empty values", () => {
+    for (const v of [null, undefined, "", false, []]) expect(fieldText(f({}), v)).toBe("");
+  });
+  it("writes values the way the screens do", () => {
+    expect(fieldText(f({ type: "date" }), "2026-09-22")).toBe("9/22/2026");
+    expect(fieldText(f({ type: "money" }), 1250)).toBe("$1,250.00");
+    expect(fieldText(f({ type: "select", options: [{ label: "Developer / Builder", value: "Developer Builder" }] }), "Developer Builder")).toBe("Developer / Builder");
+    expect(fieldText(f({ type: "lookup" }), [3, 4], { "3": "Ana", "4": "Bo" })).toBe("Ana, Bo");
+    expect(fieldText(f({ type: "richtext" }), "<p>One</p><p>Two &amp; three</p>")).toBe("One\nTwo & three");
+  });
+  it("dates reports by their own date and visits by their start", () => {
+    expect(dateField(getTable("job_reports")).column).toBe("date");
+    expect(dateField(getTable("visits")).column).toBe("starts_at");
+    expect(dateField(getTable("contacts")).column).toBe("created_at");
+  });
+});
