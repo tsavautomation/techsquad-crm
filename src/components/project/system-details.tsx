@@ -18,17 +18,13 @@ import { getT } from "@/i18n/server";
 // `legacyText` is the old text (already decrypted by the page): shown as it was until the project has rows, and
 // kept under "Original text" afterwards, so nothing that was typed there is out of reach.
 
-// SD-b: the facts kept from the Job Reports are shown here too. Tried on one job first (Fred 2027-01-02).
-const REPORT_FACTS_ON: number[] = [1039];
-
 export async function SystemDetails({ projectId, user, legacyText }: { projectId: number; user: CurrentUser; legacyText: string | null }) {
   const tr = await getT();
   const db = await recordsDb();
   const items = (await loadSystemItems(db, projectId)) ?? [];
   // Read as the person, like the Report overview: current facts only, protected ones shown in clear (F17-c).
-  const { data: factRows } = REPORT_FACTS_ON.includes(projectId)
-    ? await db.from("project_report_facts").select("id, job_report_id, report_date, category, label, value, sensitive, superseded_at").eq("project_id", projectId).is("superseded_at", null).limit(1000)
-    : { data: null };
+  // SD-b: on every job since Fred's OK on job 1039 (2027-01-02).
+  const { data: factRows } = await db.from("project_report_facts").select("id, job_report_id, report_date, category, label, value, sensitive, superseded_at").eq("project_id", projectId).is("superseded_at", null).limit(1000);
   const fromReports = groupReportFacts(decryptFacts((factRows ?? []) as FactRow[]));
   const canEdit = canDo(user.permissions, getTable("projects"), "modify", getTable);
   const old = legacyText?.trim() || null;
