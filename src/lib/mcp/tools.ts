@@ -1,6 +1,8 @@
 import "server-only";
 import { projectLabel, searchedId } from "@/lib/projects/label";
 import { matchLine, orFilters, searchColumns, searchWords, selectColumns } from "@/lib/search/query";
+import { FACT_CATEGORIES } from "@/lib/ai/facts-engine";
+import { formatDate } from "@/lib/dates";
 import { adminDb, hasAdminKey } from "@/lib/supabase/admin";
 import { loadSystemItems } from "@/lib/systems/data";
 import { SYSTEM_CATEGORIES, SYSTEM_LABEL, type SystemItem } from "@/lib/systems/engine";
@@ -18,7 +20,7 @@ export const SERVER_INFO: ServerInfo = {
   title: "Tech Squad CRM",
   version: "1.0.0",
   instructions:
-    "Look-ups in the Tech Squad CRM, often for technicians on a job site. Jobs: find one with find_projects (client name, place, address or project number), then read its equipment, IP addresses and logins with get_system_details. Passwords are not in that list: read one with reveal_password, only when the person asks for it, and say it once without repeating it afterwards. Everything else (job reports, visits, tasks, contacts, organizations, products, stock, transactions, documents…): search_crm finds records by words, list_records lists one record type by job, person or dates (e.g. a technician's reports this week), and get_record reads one record in full. If several records match, ask which one. Answer briefly; this is often read aloud.",
+    "Look-ups in the Tech Squad CRM, often for technicians on a job site. Jobs: find one with find_projects (client name, place, address or project number), then read its equipment, IP addresses and logins with get_system_details. For what was installed, changed or found on site over time, read get_site_history (facts collected from all of the job's reports). Passwords are not in those lists: read one with reveal_password, only when the person asks for it, and say it once without repeating it afterwards. Everything else (job reports, visits, tasks, contacts, organizations, products, stock, transactions, documents…): search_crm finds records by words, list_records lists one record type by job, person or dates (e.g. a technician's reports this week), and get_record reads one record in full. If several records match, ask which one. Answer briefly; this is often read aloud.",
 };
 
 export const TOOLS: ToolDef[] = [
@@ -51,6 +53,23 @@ export const TOOLS: ToolDef[] = [
     title: "Read one password",
     description: "The password and the notes of one line of a job's system details (the item number from get_system_details). Each use is written to the job's History with the person's name.",
     inputSchema: { type: "object", properties: { item: { type: "number", description: "The item number shown in brackets by get_system_details." } }, required: ["item"], additionalProperties: false },
+    readOnly: true,
+  },
+  {
+    name: "get_site_history",
+    title: "Read what the reports say about a job",
+    description:
+      "The facts the CRM has collected from all the Job Reports of one job (its Site history): devices and where they are, network set-up, settings that were changed, outlets, access, client preferences. Far more detail than get_system_details on jobs with many reports. Give `search` (e.g. 'sonos', 'gym', 'vlan', 'keypad') and/or `category` to narrow it. Protected values (passwords) are left out.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "number", description: "The project number from find_projects." },
+        search: { type: "string", description: "Optional words; only facts that hold all of them are returned." },
+        category: { type: "string", enum: [...FACT_CATEGORIES], description: "Optional: only this kind of fact." },
+      },
+      required: ["project"],
+      additionalProperties: false,
+    },
     readOnly: true,
   },
   ...RECORD_TOOLS,
@@ -144,10 +163,43 @@ async function revealPassword(user: ConnectorUser, args: Record<string, unknown>
   return { text: [what, item.username ? `user: ${item.username}` : "", item.secret ? `password: ${item.secret}` : "password: none on file", item.notes ? `notes: ${item.notes}` : ""].filter(Boolean).join("\n") };
 }
 
+async function siteHistory(user: ConnectorUser, args: Record<string, unknown>): Promise<ToolResult> {
+  const id = num(args.project);
+  if (id === null) return { text: "Give the project number from find_projects.", isError: true };
+  const title = await projectTitle(user, id);
+  if (!title) return { text: `Project ${id} does not exist or this login cannot see it.`, isError: true };
+  // Read as the person; only what still holds (a later report can replace an older fact).
+  const { data, error } = await user.db
+    .from("project_report_facts")
+    .select("report_date, category, label, value, sensitive")
+    .eq("project_id", id)
+    .is("superseded_at", null)
+    .order("report_date", { ascending: false, nullsFirst: false })
+    .limit(1000);
+  if (error) return { text: `The site history could not be read: ${error.message}`, isError: true };
+  const all = (data ?? []) as { report_date: string | null; category: string; label: string; value: string; sensitive: boolean }[];
+  if (!all.length) return { text: `${title}: nothing has been collected from its reports yet.` };
+  const words = searchWords(text(args.search)).map((w) => w.toLowerCase());
+  const category = FACT_CATEGORIES.find((c) => c === args.category);
+  // A protected value is never searched or sent: it is stored encrypted and stays that way here.
+  const rows = all.filter((f) => (!category || f.category === category) && words.every((w) => `${f.category} ${f.label} ${f.sensitive ? "" : f.value}`.toLowerCase().includes(w)));
+  const counts = FACT_CATEGORIES.filter((c) => all.some((f) => f.category === c)).map((c) => `${c} (${all.filter((f) => f.category === c).length})`);
+  if (!rows.length) return { text: `${title}: nothing matches. Its site history has: ${counts.join(", ")}.` };
+  const shown = rows.slice(0, LIST_LIMIT);
+  const line = (f: (typeof all)[number]) => {
+    const value = f.sensitive ? "protected (open the CRM to see it)" : f.value.replace(/\s+/g, " ").trim();
+    return `- ${f.report_date ? formatDate(f.report_date) : "no date"} ${f.category} | ${f.label}: ${value.length > 300 ? `${value.slice(0, 300)}…` : value}`;
+  };
+  return {
+    text: [`${title}, from its reports, newest first:`, ...shown.map(line), rows.length > shown.length ? `${rows.length - shown.length} more not shown (${counts.join(", ")}): narrow it with search or category.` : ""].filter(Boolean).join("\n"),
+  };
+}
+
 export function callTool(user: ConnectorUser, name: string, args: Record<string, unknown>): Promise<ToolResult> {
   if (name === "find_projects") return findProjects(user, args);
   if (name === "get_system_details") return systemDetails(user, args);
   if (name === "reveal_password") return revealPassword(user, args);
+  if (name === "get_site_history") return siteHistory(user, args);
   if (name === "search_crm") return searchCrm(user, args);
   if (name === "list_records") return listRecords(user, args);
   if (name === "get_record") return getRecord(user, args);
